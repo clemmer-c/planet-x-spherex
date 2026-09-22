@@ -50,9 +50,33 @@ show a pick list.
 - [x] Browser check of every featured object, the pick list, unknown names, and mode switching
 - [x] "Center the view here" button in the fixed view, to follow the object to a new patch of sky
 
+## Milestone 3: colour, and a sky map worth looking at
+
+Team decisions (2026-09-22, after comparing with IRSA's own SPHEREx viewer): background switches to
+DSS colored with a survey picker; the map grows and gains an expand button; dragging pans instead of
+re-selecting; colour is the default view, from bands 5, 3 and 1.
+
+- [x] Colour images: `/api/color.png` and `/api/color/scale` combine three bands (5, 3, 1 by default)
+      into one picture. Lupton-style: each band is levelled against its own background and span, then
+      all three are stretched together, so bright stars stay white instead of turning whichever colour
+      saturates first. Checked on the Orion Nebula, NGC 253 and a plain star field.
+- [x] Band frames are picked per channel by date, preferring images that hold the spot well inside the
+      detector; measured on the Orion Nebula, the three bands land within a day or two (worst case 6).
+- [x] Missing data handled three ways: a band with no image near this date stands in with its
+      neighbour in wavelength, a saturated core is filled from a band that held it, and pixels no band
+      photographed stay black
+- [x] Each frame's background is measured on the frame itself and only the span is shared, so the
+      zodiacal residual drifting between exposures can't shift the colours mid-sequence
+- [x] Sky map: DSS colored by default (the same background IRSA uses), with 2MASS, WISE and an all-sky
+      panorama in a picker
+- [x] Sky map: SPHEREx image outlines from the SIA `s_region` footprints, like IRSA's yellow coverage
+      outlines, and a box around the patch of sky the images below cover
+- [x] Sky map: about 80% of the window tall, with an expand button (Escape to leave)
+- [x] Dragging the map pans it; a click only picks a spot if the pointer barely moved. Before this,
+      every pan also moved the selection.
+
 ## Stretch
 
-- [ ] Band composites (three bands mapped to red, green, blue)
 - [ ] All-sky coverage map as a landing view
 - [x] Deployment setup: one Docker image (frontend + API) on Render free, `render.yaml` Blueprint,
       UptimeRobot keep-awake; tested locally with a 512 MB limit (peak 165 MB). See docs/deploy.md

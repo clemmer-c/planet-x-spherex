@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.irsa import make_semaphore
-from app.routers import cutouts, frames, objects
+from app.routers import color, cutouts, frames, objects
 from app.services.cache import DiskCache
 
 
@@ -46,6 +46,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)  # shrinks the JS/CSS/JSON
 app.include_router(frames.router)
 app.include_router(cutouts.router)
 app.include_router(objects.router)
+app.include_router(color.router)
 
 
 @app.get("/api/health")

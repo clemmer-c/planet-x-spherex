@@ -1,22 +1,58 @@
 import { useEffect, useRef, useState } from "react";
+import { skyBox } from "../lib/tracking.js";
 
 // Pan/zoom sky map using Aladin Lite v3 (loaded in index.html as window.A).
-// SPHEREx has no all-sky tile set (HiPS) yet, so the background is 2MASS; SPHEREx images
-// show up in the FramePlayer.
 //
-// target   { ra, dec } to center on (spot mode)
-// onPick   called with { ra, dec } when the map is clicked (spot mode only)
-// overlay  { path: [{ra, dec}], current: {ra, dec} } for a moving object: draws its track and
-//          where it is in the frame being shown, and keeps the map centered on it
+// SPHEREx has no all-sky tile set (HiPS) of its own yet, so the background is another survey;
+// SPHEREx's own images show up in the FramePlayer. The default is DSS colored, the same
+// background IRSA's SPHEREx viewer uses, because the Milky Way's dust lanes and nebulae make it
+// much easier to tell where you are than a plain star field.
+//
+// target     { ra, dec } to center on (spot mode)
+// onPick     called with { ra, dec } when the map is clicked (spot mode only)
+// overlay    { path: [{ra, dec}], current: {ra, dec} } for a moving object: draws its track and
+//            where it is in the frame being shown, and keeps the map centered on it
+// footprints [[[ra, dec], ...], ...] outlines of the SPHEREx images covering the target
+// selection { ra, dec, sizeDeg } the patch of sky the images below show, drawn as a box
 //
 // Aladin Lite API reference: https://aladin.cds.unistra.fr/AladinLite/doc/API/
-export default function SkyViewer({ target, onPick, onReady, overlay }) {
+
+export const SURVEYS = [
+  { id: "P/DSS2/color", label: "DSS colored", credit: "DSS2 colour (visible light)" },
+  { id: "P/2MASS/color", label: "2MASS infrared", credit: "2MASS (near-infrared, like SPHEREx)" },
+  { id: "P/allWISE/color", label: "WISE infrared", credit: "AllWISE (mid-infrared)" },
+  { id: "P/Mellinger/color", label: "Whole sky", credit: "Mellinger all-sky panorama" },
+];
+
+// A click that drags the map further than this many pixels is a pan, not a pick.
+const DRAG_SLOP_PX = 6;
+
+const DEFAULT_FOV_DEG = 1.5;
+
+export default function SkyViewer({
+  target,
+  onPick,
+  onReady,
+  overlay,
+  footprints,
+  selection,
+  hint,
+  expanded = false,
+  onToggleExpand,
+}) {
   const containerRef = useRef(null);
   const aladinRef = useRef(null);
-  const layerRef = useRef(null);
+  const trackLayerRef = useRef(null);
+  const coverageLayerRef = useRef(null);
+  const selectionLayerRef = useRef(null);
   const [ready, setReady] = useState(false);
+  const [survey, setSurvey] = useState(SURVEYS[0].id);
+  const [showCoverage, setShowCoverage] = useState(true);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  // Set while the pointer is being dragged across the map, so the click that ends a pan
+  // doesn't also move the selected spot.
+  const draggedRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,17 +64,27 @@ export default function SkyViewer({ target, onPick, onReady, overlay }) {
     A.init.then(() => {
       if (cancelled || aladinRef.current) return;
       const aladin = A.aladin(containerRef.current, {
-        survey: "P/2MASS/color",
-        fov: 1.0,
+        survey: SURVEYS[0].id,
+        fov: DEFAULT_FOV_DEG,
         target: target ? `${target.ra} ${target.dec}` : "M42",
         showCooGrid: false,
       });
       aladin.on("click", (e) => {
+        if (draggedRef.current) return; // that click was the end of a pan
         if (e && Number.isFinite(e.ra) && Number.isFinite(e.dec)) onPickRef.current?.({ ra: e.ra, dec: e.dec });
       });
-      layerRef.current = A.graphicOverlay({ color: "#A1CD3F", lineWidth: 2 });
-      aladin.addOverlay(layerRef.current);
+      // Coverage first so the object track draws on top of it.
+      coverageLayerRef.current = A.graphicOverlay({ name: "SPHEREx images", color: "#F2D857", lineWidth: 1.5 });
+      aladin.addOverlay(coverageLayerRef.current);
+      trackLayerRef.current = A.graphicOverlay({ name: "Object track", color: "#A1CD3F", lineWidth: 2 });
+      aladin.addOverlay(trackLayerRef.current);
+      selectionLayerRef.current = A.graphicOverlay({ name: "Selected area", color: "#CCE58F", lineWidth: 2 });
+      aladin.addOverlay(selectionLayerRef.current);
       aladinRef.current = aladin;
+      // Aladin works out its size from the container, which React may not have laid out yet.
+      requestAnimationFrame(() => {
+        if (!cancelled) aladin.setFoV(DEFAULT_FOV_DEG);
+      });
       setReady(true);
       onReady?.(aladin);
     });
@@ -49,12 +95,71 @@ export default function SkyViewer({ target, onPick, onReady, overlay }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Tell a pan apart from a pick. Aladin's own "click" event fires after the pointer is
+  // released, so by then we already know how far it travelled.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    let start = null;
+    const down = (e) => {
+      start = { x: e.clientX, y: e.clientY };
+      draggedRef.current = false;
+    };
+    const move = (e) => {
+      if (!start) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > DRAG_SLOP_PX) draggedRef.current = true;
+    };
+    const up = () => {
+      start = null;
+    };
+    el.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", up, true);
+    return () => {
+      el.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", up, true);
+    };
+  }, []);
+
+  // The map is a canvas sized in JavaScript, so it has to be told when its box changes.
+  useEffect(() => {
+    if (!ready) return undefined;
+    const id = requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    return () => cancelAnimationFrame(id);
+  }, [ready, expanded]);
+
+  useEffect(() => {
+    if (ready && aladinRef.current) aladinRef.current.setImageSurvey(survey);
+  }, [ready, survey]);
+
   useEffect(() => {
     if (ready && target) aladinRef.current.gotoRaDec(target.ra, target.dec);
   }, [ready, target]);
 
+  // SPHEREx image outlines, the way IRSA's viewer shows its coverage.
   useEffect(() => {
-    const layer = layerRef.current;
+    const layer = coverageLayerRef.current;
+    if (!ready || !layer) return;
+    const A = window.A;
+    layer.removeAll();
+    if (!showCoverage || !footprints?.length) return;
+    for (const corners of footprints) {
+      if (corners?.length > 2) layer.add(A.polygon(corners.map(([ra, dec]) => [ra, dec])));
+    }
+  }, [ready, footprints, showCoverage]);
+
+  // The box around the patch of sky the images below cover.
+  useEffect(() => {
+    const layer = selectionLayerRef.current;
+    if (!ready || !layer) return;
+    layer.removeAll();
+    if (!selection) return;
+    layer.add(window.A.polygon(skyBox(selection.ra, selection.dec, selection.sizeDeg)));
+  }, [ready, selection]);
+
+  useEffect(() => {
+    const layer = trackLayerRef.current;
     if (!ready || !layer) return;
     const A = window.A;
     layer.removeAll();
@@ -67,5 +172,50 @@ export default function SkyViewer({ target, onPick, onReady, overlay }) {
     }
   }, [ready, overlay]);
 
-  return <div ref={containerRef} className="sky-viewer" aria-label="Sky map" />;
+  const credit = SURVEYS.find((s) => s.id === survey)?.credit ?? "";
+  const coverageCount = footprints?.length ?? 0;
+
+  return (
+    <div className="sky-viewer-shell">
+      <div ref={containerRef} className="sky-viewer" aria-label="Sky map" />
+      <div className="sky-tools">
+        <select
+          className="sky-survey"
+          value={survey}
+          onChange={(e) => setSurvey(e.target.value)}
+          aria-label="Background survey"
+        >
+          {SURVEYS.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+        {coverageCount > 0 && (
+          <label className="sky-toggle">
+            <input type="checkbox" checked={showCoverage} onChange={(e) => setShowCoverage(e.target.checked)} />
+            <span className="swatch" aria-hidden="true" />
+            <span>SPHEREx images ({coverageCount})</span>
+          </label>
+        )}
+        {onToggleExpand && (
+          <button type="button" className="btn btn-ghost btn-small sky-expand" onClick={onToggleExpand}>
+            {expanded ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 4v5H4M15 20v-5h5M4 15h5v5M20 9h-5V4" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9V4h5M20 15v5h-5M4 15v5h5M20 9V4h-5" />
+              </svg>
+            )}
+            {expanded ? "Shrink map" : "Expand map"}
+          </button>
+        )}
+      </div>
+      <p className="map-caption">
+        {hint} Background: {credit}.
+      </p>
+    </div>
+  );
 }

@@ -73,14 +73,16 @@ def defect_mask(flags: np.ndarray, header=None) -> np.ndarray:
     return (np.asarray(flags).astype(np.int64) & bits) != 0
 
 
-def fill_blank_pixels(data: np.ndarray, passes: int = 3, bright_pct: float = 99.0) -> np.ndarray:
+def fill_blank_pixels(data: np.ndarray, passes: int = 40, bright_pct: float = 99.0) -> np.ndarray:
     """Fill NaN pixels inside the image so they don't show up as black holes.
 
     Most NaNs inside a SPHEREx image are saturated pixels (flagged OVERFLOW) in the cores of bright
     stars and nebulae, e.g. the Orion Nebula. A hole in a bright region is filled with the brightest
-    neighbour, so the core looks white; elsewhere with the neighbours' median. Repeated a few times
-    for larger saturated cores. The black area outside the detector isn't touched here: it only
-    appears later, when the cutout is reprojected.
+    neighbour, so the core looks white; elsewhere with the neighbours' median. Each pass reaches one
+    pixel further in, and it stops as soon as nothing is left to fill, so `passes` only caps how wide
+    a core can be closed over: the Orion Nebula's is about 12 pixels across in a 0.25 degree cutout.
+    The black area outside the detector isn't touched here: it only appears later, when the cutout
+    is reprojected.
     """
     holes = ~np.isfinite(data)
     if not holes.any() or holes.all():
@@ -240,9 +242,12 @@ def stretch_to_uint8(
 
 
 def to_png(pixels: np.ndarray) -> bytes:
-    """Encode a 2D uint8 array as PNG. FITS rows start at the bottom, so flip for screen display."""
+    """Encode a uint8 array as PNG: 2D for grey, (height, width, 3) for colour.
+
+    FITS rows start at the bottom of the image, so flip before saving for screen display.
+    """
     buf = io.BytesIO()
-    if pixels.ndim != 2 or pixels.dtype != np.uint8:
-        raise ValueError("expected a 2D uint8 array")
+    if pixels.dtype != np.uint8 or pixels.ndim not in (2, 3) or (pixels.ndim == 3 and pixels.shape[2] != 3):
+        raise ValueError("expected a 2D uint8 array, or a 3-channel uint8 array")
     Image.fromarray(np.ascontiguousarray(np.flipud(pixels))).save(buf, format="PNG", optimize=True)
     return buf.getvalue()

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cutoutUrl, fetchScale } from "../api/client.js";
 import TimeSlider from "./TimeSlider.jsx";
+import { greyRenderer } from "../lib/renderers.js";
 
 const PRELOAD_AHEAD = 3;
 
@@ -10,20 +10,31 @@ const PRELOAD_AHEAD = 3;
 // markerFor(frame) -> { x, y }|null where to draw a ring, as fractions of the image (0.5 = middle)
 // initialIndex                      frame to show first when `frames` changes
 // details(frame)                    optional extra info shown under the slider
+// renderer                          how a frame becomes a picture (grey or colour), see lib/renderers.js
 //
 // All frames share one brightness scale (measured on the first frame that works), so any
 // change you see between frames is in the sky, not in the display settings.
-export default function FramePlayer({ frames, centerFor, markerFor, initialIndex = 0, details, onIndexChange }) {
+export default function FramePlayer({
+  frames,
+  centerFor,
+  markerFor,
+  initialIndex = 0,
+  details,
+  onIndexChange,
+  renderer = greyRenderer,
+}) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [intervalMs, setIntervalMs] = useState(700);
-  const [scale, setScale] = useState({ status: "loading", vmin: null, vmax: null });
+  const [scale, setScale] = useState({ status: "loading", settings: null });
   const [imageStatus, setImageStatus] = useState({}); // index -> "loaded" | "error"
   const statusRef = useRef(imageStatus);
   statusRef.current = imageStatus;
   const lastShownRef = useRef(null);
   const centerRef = useRef(centerFor);
   centerRef.current = centerFor;
+  const rendererRef = useRef(renderer);
+  rendererRef.current = renderer;
 
   // New frame list: go to the starting frame, then measure the shared scale.
   useEffect(() => {
@@ -33,26 +44,26 @@ export default function FramePlayer({ frames, centerFor, markerFor, initialIndex
     lastShownRef.current = null;
     if (!frames.length) return undefined;
     const controller = new AbortController();
-    setScale({ status: "loading", vmin: null, vmax: null });
+    setScale({ status: "loading", settings: null });
     // Measure on the starting frame; if IRSA can't cut that one out, try the next couple.
     const order = [initialIndex, ...frames.keys()].filter((i, k, all) => i < frames.length && all.indexOf(i) === k);
     const tryAt = async (k) => {
       const frame = frames[order[k]];
       try {
-        return await fetchScale(frame, centerRef.current(frame), { signal: controller.signal });
+        return await rendererRef.current.measure(frame, centerRef.current(frame), { signal: controller.signal });
       } catch (err) {
         if (err.name === "AbortError" || k + 1 >= Math.min(order.length, 3)) throw err;
         return tryAt(k + 1);
       }
     };
     tryAt(0)
-      .then(({ vmin, vmax }) => setScale({ status: "ready", vmin, vmax }))
+      .then((settings) => setScale({ status: "ready", settings }))
       .catch((err) => {
         // Fall back to per-frame scaling: still usable, brightness may flicker.
-        if (err.name !== "AbortError") setScale({ status: "failed", vmin: null, vmax: null });
+        if (err.name !== "AbortError") setScale({ status: "failed", settings: null });
       });
     return () => controller.abort();
-  }, [frames, initialIndex]);
+  }, [frames, initialIndex, renderer.key]);
 
   // Tell the parent which frame is showing (the sky map and the fixed-sky view use it).
   const onIndexRef = useRef(onIndexChange);
@@ -62,8 +73,8 @@ export default function FramePlayer({ frames, centerFor, markerFor, initialIndex
   }, [frames, index]);
 
   const urls = useMemo(
-    () => frames.map((frame) => cutoutUrl(frame, { ...centerRef.current(frame), vmin: scale.vmin, vmax: scale.vmax })),
-    [frames, scale.vmin, scale.vmax],
+    () => frames.map((frame) => renderer.url(frame, centerRef.current(frame), scale.settings)),
+    [frames, renderer, scale.settings],
   );
   const scaleKnown = scale.status !== "loading";
 
@@ -132,7 +143,11 @@ export default function FramePlayer({ frames, centerFor, markerFor, initialIndex
               src={urls[index]}
               onLoad={() => markStatus(index, "loaded")}
               onError={() => markStatus(index, "error")}
-              alt={`SPHEREx band ${frame.detector ?? "?"} image from ${frame.time_start ?? "unknown date"}`}
+              alt={
+                renderer.key === "color"
+                  ? `SPHEREx colour image from ${frame.time_start ?? "unknown date"}`
+                  : `SPHEREx band ${frame.detector ?? "?"} image from ${frame.time_start ?? "unknown date"}`
+              }
             />
             {marker && status === "loaded" && (
               <svg className="frame-marker" viewBox="0 0 100 100" aria-hidden="true">

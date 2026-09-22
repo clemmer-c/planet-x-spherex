@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchObjectTrack } from "../api/client.js";
+import { apiBand } from "../lib/renderers.js";
 
 const EMPTY = { object: null, frames: [], totalFrames: 0, loading: false, error: null, matches: null, key: null };
 
@@ -25,7 +26,7 @@ export default function useObjectTrack(query, band, group) {
     const controller = new AbortController();
     setState({ ...EMPTY, loading: true, key });
     const [q, b, g] = JSON.parse(key);
-    fetchObjectTrack(q, { band: b, group: g }, { signal: controller.signal })
+    fetchObjectTrack(q, { band: apiBand(b), group: g }, { signal: controller.signal })
       .then((data) =>
         setState({ ...EMPTY, object: data.object, frames: data.frames, totalFrames: data.total_frames, key }),
       )

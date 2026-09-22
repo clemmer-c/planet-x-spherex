@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Starfield from "./components/Starfield.jsx";
 import ModeSwitch from "./components/ModeSwitch.jsx";
 import SkyViewer from "./components/SkyViewer.jsx";
 import SpotExplorer from "./components/SpotExplorer.jsx";
 import ObjectExplorer from "./components/ObjectExplorer.jsx";
+import { CUTOUT_SIZE_DEG } from "./api/client.js";
 
+// "color" puts three bands in the red, green and blue channels (see lib/renderers.js); the frame
+// list still comes from one band, and the backend finds the matching images in the other two.
 const BANDS = [
+  { value: "color", label: "Colour · bands 5, 3, 1" },
   { value: 1, label: "Band 1 · 0.75–1.09 µm" },
   { value: 2, label: "Band 2 · 1.10–1.62 µm" },
   { value: 3, label: "Band 3 · 1.63–2.41 µm" },
@@ -24,9 +28,33 @@ export default function App() {
   const [mode, setMode] = useState("spot"); // "spot" | "object"
   const [aladin, setAladin] = useState(null);
   const [target, setTarget] = useState(null);
-  const [band, setBand] = useState(3);
+  const [band, setBand] = useState("color");
   const [group, setGroup] = useState("period");
   const [skyOverlay, setSkyOverlay] = useState(null);
+  const [footprints, setFootprints] = useState([]);
+  const [expanded, setExpanded] = useState(false);
+
+  // Escape leaves the big map, the way any full-screen view should.
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const onKey = (e) => e.key === "Escape" && setExpanded(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
+
+  // The patch of sky the images on the right cover, outlined on the map.
+  const selection = useMemo(
+    () => (mode === "spot" && target ? { ra: target.ra, dec: target.dec, sizeDeg: CUTOUT_SIZE_DEG } : null),
+    [mode, target],
+  );
+
+  const hint = useMemo(
+    () =>
+      mode === "spot"
+        ? "Click to pick a spot, drag to move around. The box is the patch the images show."
+        : "The line is the object's path through SPHEREx's images.",
+    [mode],
+  );
 
   return (
     <>
@@ -43,26 +71,33 @@ export default function App() {
           <ModeSwitch mode={mode} onChange={setMode} />
         </header>
 
-        <main className="layout">
-          <section className="card map-card reveal" style={{ "--delay": "80ms" }} aria-label="Sky map">
+        <main className={`layout${expanded ? " is-map-expanded" : ""}`}>
+          <section
+            className={`card map-card reveal${expanded ? " is-expanded" : ""}`}
+            style={{ "--delay": "80ms" }}
+            aria-label="Sky map"
+          >
             <SkyViewer
               target={mode === "spot" ? target : null}
               onPick={mode === "spot" ? setTarget : undefined}
               onReady={setAladin}
               overlay={mode === "object" ? skyOverlay : null}
+              footprints={footprints}
+              selection={selection}
+              hint={hint}
+              expanded={expanded}
+              onToggleExpand={() => setExpanded((v) => !v)}
             />
-            <p className="map-caption">
-              {mode === "spot"
-                ? "Background: 2MASS survey. Click anywhere to pick a spot."
-                : "Background: 2MASS survey. The line is the object's path through SPHEREx's images."}
-            </p>
           </section>
 
           <section className="card panel reveal" style={{ "--delay": "160ms" }}>
             <div className="controls">
               <label className="field">
-                <span className="field-label">Band</span>
-                <select value={band} onChange={(e) => setBand(Number(e.target.value))}>
+                <span className="field-label">Show in</span>
+                <select
+                  value={band}
+                  onChange={(e) => setBand(e.target.value === "color" ? "color" : Number(e.target.value))}
+                >
                   {BANDS.map((b) => (
                     <option key={b.value} value={b.value}>
                       {b.label}
@@ -71,7 +106,7 @@ export default function App() {
                 </select>
               </label>
               <label className="field">
-                <span className="field-label">Show</span>
+                <span className="field-label">Images</span>
                 <select value={group} onChange={(e) => setGroup(e.target.value)}>
                   {GROUPS.map((g) => (
                     <option key={g.value} value={g.value}>
@@ -84,10 +119,23 @@ export default function App() {
 
             {/* Both stay mounted so switching modes doesn't lose your place. */}
             <div hidden={mode !== "spot"}>
-              <SpotExplorer target={target} onTarget={setTarget} aladin={aladin} band={band} group={group} />
+              <SpotExplorer
+                target={target}
+                onTarget={setTarget}
+                aladin={aladin}
+                band={band}
+                group={group}
+                onFootprints={mode === "spot" ? setFootprints : undefined}
+              />
             </div>
             <div hidden={mode !== "object"}>
-              <ObjectExplorer band={band} setBand={setBand} group={group} onSkyChange={setSkyOverlay} />
+              <ObjectExplorer
+                band={band}
+                setBand={setBand}
+                group={group}
+                onSkyChange={setSkyOverlay}
+                onFootprints={mode === "object" ? setFootprints : undefined}
+              />
             </div>
           </section>
         </main>

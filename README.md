@@ -11,6 +11,11 @@ Two ways to explore:
 - **Comet or asteroid**: type a solar-system object (or pick a featured one: 3I/ATLAS, Pluto, Neptune,
   Ceres, Eros). Follow it across a year of SPHEREx images, or hold one patch of sky still and watch it move.
 
+Images are shown in colour by default, made from three of SPHEREx's six infrared bands: band 5 as red,
+band 3 as green, band 1 as blue. Red means cooler and dustier, blue means hotter. Any single band can be
+picked instead. The sky map behind it all is Aladin Lite on the DSS colored survey, with each SPHEREx
+image outlined the way IRSA's own viewer shows them.
+
 ## Repo layout
 
 ```
@@ -20,9 +25,10 @@ planet-x-spherex/
 │   │   ├── main.py       app setup, CORS, routers
 │   │   ├── config.py     settings read from environment variables
 │   │   ├── models.py     response shapes (Frame, FrameList)
-│   │   ├── routers/      HTTP endpoints: /api/frames, /api/cutout.png, /api/scale, /api/objects/frames
+│   │   ├── routers/      HTTP endpoints: /api/frames, /api/cutout.png, /api/color.png, /api/objects/frames
 │   │   ├── irsa.py       all IRSA requests: concurrency cap and retries
-│   │   └── services/     pure logic: SIA, MOST, grouping, cutout URLs, FITS rendering, cache
+│   │   ├── loader.py     fetch one cutout, cache it, turn it into an image array
+│   │   └── services/     pure logic: SIA, MOST, grouping, colour, FITS rendering, cache
 │   └── tests/
 ├── frontend/         React + Vite. Sky viewer (Aladin Lite), search, time slider, frame player
 │   └── src/

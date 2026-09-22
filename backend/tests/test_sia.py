@@ -9,7 +9,7 @@ SIA's BAND filter matches any overlap in wavelength.
 import unittest
 from pathlib import Path
 
-from app.services.sia import build_sia_params, mjd_to_iso, parse_filename, parse_sia_csv
+from app.services.sia import parse_s_region, build_sia_params, mjd_to_iso, parse_filename, parse_sia_csv
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sia_spherex_qr2_band2.csv"
 
@@ -55,10 +55,38 @@ class ParseTest(unittest.TestCase):
         self.assertIsNotNone(first["center_ra"])
         self.assertGreater(first["wavelength_min_um"], 1.0)
 
+    def test_footprint_is_none_when_the_column_is_missing(self):
+        self.assertIsNone(parse_sia_csv(FIXTURE.read_text(), band=2)[0]["footprint"])
+
     def test_without_band_filter_keeps_neighbouring_detectors(self):
         detectors = {f["detector"] for f in parse_sia_csv(FIXTURE.read_text())}
         self.assertIn(2, detectors)
         self.assertGreater(len(detectors), 1)
+
+
+class FootprintTest(unittest.TestCase):
+    """s_region is how IRSA gives each image's outline; the sky map draws them like IRSA does."""
+
+    REAL = (
+        "POLYGON ICRS 86.23114332265416 -8.598626946589727 82.73020049475703 -8.70492193258776 "
+        "82.6202343013984 -5.222373860920657 86.12363483602041 -5.1161859153978 "
+        "86.23114332265416 -8.598626946589727"
+    )
+
+    def test_real_polygon_drops_the_repeated_corner(self):
+        corners = parse_s_region(self.REAL)
+        self.assertEqual(len(corners), 4)
+        self.assertAlmostEqual(corners[0][0], 86.23114332265416)
+        self.assertAlmostEqual(corners[3][1], -5.1161859153978)
+        self.assertNotEqual(corners[0], corners[-1])
+
+    def test_open_polygon_is_kept_whole(self):
+        self.assertEqual(parse_s_region("POLYGON ICRS 1 2 3 4 5 6"), [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+
+    def test_ignores_anything_that_is_not_a_polygon(self):
+        for text in [None, "", "CIRCLE ICRS 10 20 0.5", "POLYGON ICRS 1 2 3 4", "POLYGON ICRS 1 2 3"]:
+            with self.subTest(text=text):
+                self.assertIsNone(parse_s_region(text))
 
 
 if __name__ == "__main__":

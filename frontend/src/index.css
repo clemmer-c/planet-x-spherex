@@ -193,7 +193,8 @@ a {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  /* The sky map is the thing people look at, so it gets the larger share. */
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 22px;
   align-items: start;
 }
@@ -215,8 +216,8 @@ a {
 
 .sky-viewer {
   width: 100%;
-  height: min(68vh, 640px);
-  min-height: 340px;
+  height: min(82vh, 820px);
+  min-height: 380px;
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
@@ -225,6 +226,112 @@ a {
   font-size: 12px;
   color: var(--muted);
   padding: 8px 6px 2px;
+}
+
+/* ---------- Sky map toolbar ---------- */
+
+.sky-viewer-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.sky-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px 0;
+}
+
+.sky-tools .sky-survey {
+  width: auto;
+  min-width: 152px;
+  font-size: 13px;
+  padding: 7px 34px 7px 11px;
+  background-color: rgba(1, 48, 37, 0.7);
+}
+
+.sky-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sky-toggle .swatch {
+  width: 14px;
+  height: 0;
+  border-top: 2px solid #f2d857;
+  border-radius: 2px;
+}
+
+.sky-expand {
+  margin-top: 0;
+  margin-left: auto;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.sky-expand svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Expanded: the map takes the window, the rest of the page stays put underneath. */
+.map-card.is-expanded {
+  position: fixed;
+  inset: 12px;
+  z-index: 40;
+  margin: 0;
+  display: flex;
+  animation: map-grow 260ms var(--ease) both;
+}
+
+.map-card.is-expanded .sky-viewer-shell {
+  flex: 1;
+  min-height: 0;
+}
+
+.map-card.is-expanded .sky-viewer {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+@keyframes map-grow {
+  from {
+    opacity: 0.6;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Keep the two-column grid from collapsing while the map is out of flow. */
+.layout.is-map-expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .panel {
@@ -1042,7 +1149,7 @@ select:focus-visible,
   }
 
   .sky-viewer {
-    height: 46vh;
+    height: 56vh;
   }
 }
 

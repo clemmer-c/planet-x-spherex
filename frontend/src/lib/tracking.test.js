@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { angularDistance, closestFrameIndex, fixedSkyFrames, projectToImage, describeMotion } from "./tracking.js";
+import { angularDistance, closestFrameIndex, fixedSkyFrames, projectToImage, describeMotion, skyBox } from "./tracking.js";
 
 const near = (a, b, tol = 1e-6) => Math.abs(a - b) < tol;
 
@@ -53,4 +53,16 @@ test("motion description", () => {
   assert.ok(near(m.arcsec, 36, 1e-6));
   assert.ok(near(m.hours, 2));
   assert.equal(describeMotion(null, {}), null);
+});
+
+test("sky box marks the area a cutout covers", () => {
+  const box = skyBox(100, 0, 0.25);
+  assert.equal(box.length, 4);
+  assert.ok(near(box[0][0], 99.875) && near(box[1][0], 100.125));
+  assert.ok(near(box[0][1], -0.125) && near(box[2][1], 0.125));
+  // Near the pole the same patch of sky spans far more right ascension.
+  const high = skyBox(100, 60, 0.25);
+  assert.ok(near(high[1][0] - high[0][0], 0.25 / Math.cos((60 * Math.PI) / 180), 1e-9));
+  // And it never runs off either end of the right-ascension circle.
+  assert.ok(skyBox(0.01, 0, 0.25).every(([ra]) => ra >= 0 && ra < 360));
 });

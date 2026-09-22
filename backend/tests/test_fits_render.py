@@ -222,5 +222,20 @@ class SlimTest(unittest.TestCase):
         self.assertTrue(np.array_equal(a, b))
 
 
+class RgbPngTest(unittest.TestCase):
+    def test_three_channel_array_becomes_a_colour_png(self):
+        pixels = np.zeros((4, 6, 3), dtype=np.uint8)
+        pixels[0, 0] = [255, 0, 0]  # bottom-left in FITS order
+        img = Image.open(io.BytesIO(to_png(pixels)))
+        self.assertEqual(img.mode, "RGB")
+        self.assertEqual(img.size, (6, 4))
+        self.assertEqual(img.getpixel((0, 3)), (255, 0, 0), "rows are flipped for screen display")
+
+    def test_rejects_other_shapes(self):
+        for bad in [np.zeros((4, 4, 4), dtype=np.uint8), np.zeros((4, 4, 3)), np.zeros((2, 2, 2), dtype=np.uint8)]:
+            with self.subTest(shape=bad.shape), self.assertRaises(ValueError):
+                to_png(bad)
+
+
 if __name__ == "__main__":
     unittest.main()

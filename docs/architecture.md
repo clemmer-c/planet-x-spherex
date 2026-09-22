@@ -4,8 +4,8 @@
 Browser (React + Vite)                 Our backend (FastAPI)                 NASA/IPAC IRSA
 ─────────────────────────              ──────────────────────                ───────────────
 SearchBar ── name ──► Aladin Lite ─► CDS Sesame (name → RA/Dec)
-SkyViewer (Aladin Lite, 2MASS background)
-   │ click / search gives RA, Dec
+SkyViewer (Aladin Lite, DSS colored background; image outlines and the selected area drawn on top)
+   │ click / search gives RA, Dec  (a drag pans instead)
    ▼
 useFrames ── GET /api/frames ────────► routers/frames.py
                                         services/sia.py builds query ───────► SIA v2 (COLLECTION=spherex_qr2)
@@ -14,10 +14,17 @@ FramePlayer ◄── frame list
    │ one <img> per frame
    ▼
    GET /api/cutout.png ───────────────► routers/cutouts.py
-                                        services/cutout.py (only SPHEREx URLs) ► image.fits?center=..&size=..
+   (one band, grey)                     loader.py (only SPHEREx URLs) ───────► image.fits?center=..&size=..
                                         services/cache.py (disk)       ◄──────  small FITS cutout
                                         services/fits_render.py
-                                        (subtract ZODI, stretch, PNG)
+                                        (subtract ZODI, north up, stretch, PNG)
+   ◄── PNG ─────────────────────────────
+
+   GET /api/color.png ────────────────► routers/color.py
+   (three bands, colour)                SIA once for all six bands (cached a day)
+                                        services/color.py picks one frame per band near this date
+                                        three cutouts through loader.py, in parallel
+                                        compose_rgb: level each band, stretch the three together
    ◄── PNG ─────────────────────────────
 
 "Comet or asteroid" mode
@@ -38,6 +45,15 @@ All IRSA requests go through `app/irsa.py` (max 6 at once, retries on 503 "Serve
 SPHEREx images are FITS files: ~70 MB each, floating-point data, 6 extensions. Browsers can't display them.
 The backend asks IRSA for a small cutout, converts it to PNG, and caches it. The browser never talks to
 IRSA directly, which avoids CORS problems and lets us cache.
+
+## Why three bands make a colour picture
+
+SPHEREx's six bands are all infrared, so none of them is a colour the eye knows. Putting three of
+them in the red, green and blue channels (longest wavelength to red) gives a picture that can be
+read at a glance: red is cooler and dustier, blue is hotter. The six bands are six separate
+detectors and a patch of sky crosses them a day or two apart, which is nothing for stars but plenty
+for an asteroid - so a moving object shows up in one colour only, which turns out to be a good way
+to spot it. `services/color.py` has the details.
 
 ## Why Aladin Lite
 

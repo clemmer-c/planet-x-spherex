@@ -79,6 +79,30 @@ def _float(value: str | None) -> float | None:
         return None
 
 
+def parse_s_region(text: str | None) -> list[list[float]] | None:
+    """Corners of an image's sky footprint from an ObsCore s_region string.
+
+    IRSA returns them as "POLYGON ICRS ra1 dec1 ra2 dec2 ..." (the last corner repeats the
+    first). We return [[ra, dec], ...] without the repeat, which is what the sky map draws as
+    the outline of each SPHEREx image. Anything that isn't a polygon is ignored.
+    """
+    if not text:
+        return None
+    parts = text.replace(",", " ").split()
+    numbers = []
+    for part in parts:
+        try:
+            numbers.append(float(part))
+        except ValueError:
+            continue  # skip the "POLYGON" / "ICRS" words
+    if len(numbers) < 6 or len(numbers) % 2:
+        return None
+    corners = [[numbers[i], numbers[i + 1]] for i in range(0, len(numbers), 2)]
+    if len(corners) > 3 and corners[0] == corners[-1]:
+        corners.pop()
+    return corners if len(corners) >= 3 else None
+
+
 def parse_sia_csv(text: str, band: int | None = None) -> list[dict]:
     """Turn SIA CSV output into frame dicts, keep only science images, sort oldest first.
 
@@ -108,6 +132,7 @@ def parse_sia_csv(text: str, band: int | None = None) -> list[dict]:
                 "wavelength_max_um": em_max * 1e6 if em_max is not None else None,
                 "center_ra": _float(row.get("s_ra")),  # image center, used to pick well-centered frames
                 "center_dec": _float(row.get("s_dec")),
+                "footprint": parse_s_region(row.get("s_region")),  # outline drawn on the sky map
             }
         )
     frames.sort(key=lambda f: (f["mjd_start"] is None, f["mjd_start"] or 0, f["obs_id"]))

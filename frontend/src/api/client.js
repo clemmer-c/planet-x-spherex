@@ -2,6 +2,10 @@
 
 const API_BASE = import.meta.env?.VITE_API_BASE ?? "";
 
+// Width of every cutout, in degrees. Must match the backend default (DEFAULT_CUTOUT_SIZE_DEG):
+// the ring in the fixed-sky view and the box drawn on the sky map are both placed using it.
+export const CUTOUT_SIZE_DEG = 0.25;
+
 async function getJson(path, params, signal) {
   const res = await fetch(`${API_BASE}${path}?${params}`, { signal });
   if (!res.ok) {
@@ -50,4 +54,32 @@ export function cutoutUrl(frame, { ra, dec, size, stretch = "asinh", vmin, vmax,
   if (vmin != null) params.set("vmin", vmin);
   if (vmax != null) params.set("vmax", vmax);
   return `${API_BASE}/api/cutout.png?${params}`;
+}
+
+// ---- Colour: three SPHEREx bands in the red, green and blue channels ----
+// A colour image isn't tied to one frame's file: the backend looks up the nearest image in each
+// band itself, so these take the frame's date (mjd_start) rather than its access_url.
+
+export const COLOR_BANDS = [5, 3, 1]; // red, green, blue
+
+function colorParams(frame, { ra, dec, size, bands = COLOR_BANDS, subtractZodi = true }) {
+  const params = new URLSearchParams({ ra, dec, mjd: frame.mjd_start, bands: bands.join(",") });
+  if (size) params.set("size", size);
+  if (!subtractZodi) params.set("subtract_zodi", "false");
+  return params;
+}
+
+// Per-channel display limits for a whole colour sequence -> { channels: [{band, vmin, vmax, ...}] }
+export function fetchColorScale(frame, center, { signal } = {}) {
+  return getJson("/api/color/scale", colorParams(frame, center), signal);
+}
+
+export function colorUrl(frame, { stretch = "asinh", channels, ...center }) {
+  const params = colorParams(frame, center);
+  params.set("stretch", stretch);
+  if (channels?.length === 3) {
+    params.set("vmin", channels.map((c) => c.vmin).join(","));
+    params.set("vmax", channels.map((c) => c.vmax).join(","));
+  }
+  return `${API_BASE}/api/color.png?${params}`;
 }

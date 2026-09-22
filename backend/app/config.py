@@ -13,6 +13,10 @@ class Settings:
     irsa_base: str = os.getenv("IRSA_BASE", "https://irsa.ipac.caltech.edu")
     sia_collection: str = os.getenv("SIA_COLLECTION", "spherex_qr2")
     sia_max_records: int = int(os.getenv("SIA_MAX_RECORDS", "2000"))
+    # A colour image needs the image list for all six bands; reuse it for a day (new data is weekly).
+    sia_cache_s: float = float(os.getenv("SIA_CACHE_S", "86400"))
+    # How far in time another band's image may be and still join a colour composite.
+    color_max_gap_days: float = float(os.getenv("COLOR_MAX_GAP_DAYS", "7"))
     default_cutout_size_deg: float = float(os.getenv("DEFAULT_CUTOUT_SIZE_DEG", "0.25"))
     max_cutout_size_deg: float = float(os.getenv("MAX_CUTOUT_SIZE_DEG", "0.5"))
     cache_dir: str = os.getenv("CACHE_DIR", ".cache")

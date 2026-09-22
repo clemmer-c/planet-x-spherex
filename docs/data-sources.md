@@ -35,6 +35,23 @@ QR3 started September 2026; check whether it has its own collection name before 
   101 images, 12 planning periods, 3 passes (Apr-May 2025, Nov-Dec 2025, May 2026).
 - SIA's BAND filter matches any wavelength overlap, so neighbouring detectors come back too;
   we filter by the detector number in the filename.
+- Each row carries `s_region`, the image's outline as "POLYGON ICRS ra1 dec1 ...". We draw these on the
+  sky map, the way IRSA's own viewer shows its coverage.
+- A detector is 2040 px at 6.15", about 3.49 degrees across, so `s_ra`/`s_dec` (the image center) tells
+  you how close to an edge a spot falls. Past about 1.4 degrees a 0.25 degree cutout starts running off
+  the detector, which matters for colour images: one band stopping short leaves a seam.
+
+## Colour from three bands
+
+- Asking SIA without a BAND filter returns every band for a spot in one query, so a colour image needs
+  one search, not three. We cache that answer for a day.
+- The six detectors see a given spot at different times. Measured on the Orion Nebula (39 band-3 images):
+  the nearest band-1 image is a median 2.2 days away, the nearest band-5 image 1.1 days; worst case 5.7
+  days. Nothing moves in that time except solar-system objects, so a colour image of one patch of sky is
+  honest, and a comet or asteroid shows up in one colour only.
+- Default mapping: band 5 (3.83-4.41 um) red, band 3 (1.63-2.41 um) green, band 1 (0.75-1.09 um) blue.
+- Raw brightness differs by more than 10x between bands at the same spot, so each band has to be levelled
+  against its own background and span before the three are combined.
 
 ## Moving objects (MOST)
 

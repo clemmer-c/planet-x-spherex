@@ -17,6 +17,7 @@ class Frame(BaseModel):
     wavelength_max_um: float | None = None
     center_ra: float | None = None  # center of the full image, degrees
     center_dec: float | None = None
+    footprint: list[list[float]] | None = None  # image outline, [[ra, dec], ...], drawn on the sky map
     group_size: int = 1  # how many frames this one stands for after grouping
 
     # Only for moving objects (from MOST): where the object was in this image, and its circumstances.
@@ -67,3 +68,15 @@ class Scale(BaseModel):
 
     vmin: float
     vmax: float
+
+
+class ChannelScale(Scale):
+    """Display limits for one colour channel of a three-band image."""
+
+    band: int  # SPHEREx band 1-6
+    time_start: str | None = None  # when this band's image was taken
+    available: bool = True  # False when no image of this band is close enough in time
+
+
+class ColorScale(BaseModel):
+    channels: list[ChannelScale]  # red, green, blue

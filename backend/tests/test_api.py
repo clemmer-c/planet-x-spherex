@@ -34,6 +34,8 @@ class FakeIrsa:
 
     async def get(self, url, params=None, timeout=None):
         self.calls.append(url)
+        if url.endswith("/SIA"):  # the image list, used by the colour endpoints
+            return FakeResponse(200, (FIX / "sia_spherex_qr2_band2.csv").read_text())
         if "obj_naifid=20000001" in url:
             return FakeResponse(200, (FIX / "most_ceres_naif20000001.txt").read_text())
         if "obj_name=Ceres" in url:
@@ -114,6 +116,31 @@ class ApiTest(unittest.TestCase):
 
     def test_needs_name_or_id(self):
         self.assertEqual(self.client.get("/api/objects/frames").status_code, 400)
+
+    def test_color_rejects_a_bad_band_list(self):
+        base = {"ra": 127.694, "dec": -39.178, "mjd": 60811.6}
+        for bands in ["1,2", "3,3,1", "0,3,5"]:
+            with self.subTest(bands=bands):
+                r = self.client.get("/api/color.png", params={**base, "bands": bands})
+                self.assertEqual(r.status_code, 400)
+
+    def test_color_rejects_bad_limits(self):
+        params = {"ra": 127.694, "dec": -39.178, "mjd": 60811.6, "vmin": "1,2"}
+        self.assertEqual(self.client.get("/api/color.png", params=params).status_code, 400)
+
+    def test_color_needs_two_bands_with_images_nearby(self):
+        # The saved image list is a band-2 search, so bands 5 and 1 have nothing in it.
+        params = {"ra": 127.694, "dec": -39.178, "mjd": 60811.6, "bands": "5,1,6"}
+        r = self.client.get("/api/color.png", params=params)
+        self.assertEqual(r.status_code, 404)
+        self.assertIn("two", r.json()["detail"])
+
+    def test_color_reuses_the_image_list(self):
+        params = {"ra": 127.694, "dec": -39.178, "mjd": 60811.6, "bands": "5,1,6"}
+        self.client.get("/api/color.png", params=params)
+        self.client.get("/api/color.png", params={**params, "mjd": 60812.0})
+        sia_calls = [u for u in self.irsa.calls if u.endswith("/SIA")]
+        self.assertEqual(len(sia_calls), 1, "the six-band image list is fetched once and cached")
 
     def test_results_are_cached(self):
         self.client.get("/api/objects/frames", params={"name": "3I"})

@@ -66,3 +66,21 @@ export function describeMotion(a, b) {
   const hours = Math.abs(Date.parse(b.time_start) - Date.parse(a.time_start)) / 3.6e6;
   return { arcsec, hours, pixels: arcsec / 6.15 };
 }
+
+// The four corners of a square patch of sky, centered on (ra, dec) and sizeDeg across. Used to
+// draw the area a cutout covers on the sky map, so you can see what the images below show.
+// Lines of RA crowd together near the poles, hence the 1/cos(dec).
+export function skyBox(ra, dec, sizeDeg) {
+  const half = sizeDeg / 2;
+  const cos = Math.max(Math.cos((dec * Math.PI) / 180), 1e-6);
+  const dRa = half / cos;
+  const north = Math.min(dec + half, 90);
+  const south = Math.max(dec - half, -90);
+  const wrap = (value) => ((value % 360) + 360) % 360;
+  return [
+    [wrap(ra - dRa), south],
+    [wrap(ra + dRa), south],
+    [wrap(ra + dRa), north],
+    [wrap(ra - dRa), north],
+  ];
+}

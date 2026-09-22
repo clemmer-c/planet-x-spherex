@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchFrames } from "../api/client.js";
+import { apiBand } from "../lib/renderers.js";
 
 const EMPTY = { frames: [], totalFrames: 0, loading: false, error: null };
 
@@ -12,7 +13,7 @@ export default function useFrames(target, band, group) {
     if (!target) return undefined;
     const controller = new AbortController();
     setState({ ...EMPTY, loading: true });
-    fetchFrames({ ra: target.ra, dec: target.dec, band, group }, { signal: controller.signal })
+    fetchFrames({ ra: target.ra, dec: target.dec, band: apiBand(band), group }, { signal: controller.signal })
       .then((data) =>
         setState({ frames: data.frames, totalFrames: data.total_frames, loading: false, error: null }),
       )

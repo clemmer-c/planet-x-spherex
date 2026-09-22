@@ -2,12 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import FramePlayer from "./FramePlayer.jsx";
 import ObjectSearch from "./ObjectSearch.jsx";
 import CosmicRayHint from "./CosmicRayHint.jsx";
+import { ColorHint } from "./SpotExplorer.jsx";
 import useObjectTrack, { trackKey } from "../hooks/useObjectTrack.js";
+import { rendererFor } from "../lib/renderers.js";
 import { MAX_OFFSET_DEG, closestFrameIndex, describeMotion, fixedSkyFrames, projectToImage } from "../lib/tracking.js";
-
-// Cutout width in degrees. Must match the backend default (DEFAULT_CUTOUT_SIZE_DEG) because the
-// ring in the fixed-sky view is placed using it.
-const CUTOUT_DEG = 0.25;
+import { CUTOUT_SIZE_DEG as CUTOUT_DEG } from "../api/client.js";
 
 const CENTER = { x: 0.5, y: 0.5 };
 
@@ -17,7 +16,7 @@ const CENTER = { x: 0.5, y: 0.5 };
 // fixed:  every frame in which the object stays inside one fixed patch of sky, so you watch it
 //         move past the stars. The patch is centered on the object in the frame you were looking
 //         at when you switched (or the featured object's chosen date).
-export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
+export default function ObjectExplorer({ band, setBand, group, onSkyChange, onFootprints }) {
   const [query, setQuery] = useState(null);
   const [preset, setPreset] = useState(null);
   const [view, setView] = useState("follow");
@@ -78,6 +77,7 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
   );
 
   const frames = view === "fixed" ? fixedFrames : follow.frames;
+  const renderer = useMemo(() => rendererFor(band), [band]);
   const initialIndex = useMemo(() => {
     if (view === "fixed") return anchor ? closestFrameIndex(fixedFrames, anchor.time) : 0;
     // Coming back from the fixed view: stay near the same date. Otherwise the featured date, or the start.
@@ -95,6 +95,11 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
       current: current ? { ra: current.object_ra, dec: current.object_dec } : null,
     });
   }, [follow.frames, current, onSkyChange]);
+
+  // Outline the image being shown, so the sky map says which SPHEREx frame you're looking at.
+  useEffect(() => {
+    onFootprints?.(current?.footprint ? [current.footprint] : []);
+  }, [current, onFootprints]);
 
   const loading = follow.loading || (view === "fixed" && (all.loading || (!anchor && !all.error)));
   const error = follow.error || (view === "fixed" ? all.error : null);
@@ -172,6 +177,11 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
         <div className="result-heading object-heading" key={follow.object.name}>
           <h2>{follow.object.name}</h2>
           {preset?.blurb && <p className="blurb">{preset.blurb}</p>}
+          {preset && band !== "color" && (
+            <p className="muted small">
+              Opened in band {preset.band}, where this one is easiest to see. Switch to Colour above at any time.
+            </p>
+          )}
           <p className="muted">
             {view === "follow"
               ? `The object stays in the ring while the stars behind it change. Showing ${follow.frames.length} of ${follow.totalFrames} images in this band.`
@@ -204,7 +214,17 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
           initialIndex={initialIndex}
           onIndexChange={setCurrent}
           details={details}
+          renderer={renderer}
         />
+      )}
+      {!loading && frames.length > 0 && band === "color" && (
+        <>
+          <ColorHint />
+          <p className="muted small hint">
+            The three bands were taken hours or days apart, so a moving object shows up in one colour only -
+            another way to tell it from the stars, which stay white.
+          </p>
+        </>
       )}
       {view === "fixed" && !loading && current && anchor && current.time_start !== anchor.time && (
         <button
