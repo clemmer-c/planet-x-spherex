@@ -14,10 +14,3 @@ services:
       # restarts, so this is only a speed-up, never needed for correctness.
       - key: CACHE_MAX_MB
         value: "400"
-
-
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: docker build -t spherex-star-gazing .
