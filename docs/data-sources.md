@@ -30,6 +30,11 @@ QR3 started September 2026; check whether it has its own collection name before 
 - Linear variable filters: wavelength changes across the detector, so the same star can be measured
   at slightly different wavelengths in different frames. Brightness changes aren't always real.
 - Use one display scale (vmin/vmax) for a whole blink sequence.
+- Orientation changes between sky passes; reproject every cutout north up before comparing.
+- A spot is seen in bursts, one per ~6-month pass. Test spot (RA 127.69, Dec -39.18), band 2:
+  101 images, 12 planning periods, 3 passes (Apr-May 2025, Nov-Dec 2025, May 2026).
+- SIA's BAND filter matches any wavelength overlap, so neighbouring detectors come back too;
+  we filter by the detector number in the filename.
 
 ## Credit (required)
 

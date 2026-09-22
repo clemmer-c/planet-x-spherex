@@ -12,8 +12,8 @@ def _list(name: str, default: str) -> list[str]:
 class Settings:
     irsa_base: str = os.getenv("IRSA_BASE", "https://irsa.ipac.caltech.edu")
     sia_collection: str = os.getenv("SIA_COLLECTION", "spherex_qr2")
-    sia_max_records: int = int(os.getenv("SIA_MAX_RECORDS", "500"))
-    default_cutout_size_deg: float = float(os.getenv("DEFAULT_CUTOUT_SIZE_DEG", "0.1"))
+    sia_max_records: int = int(os.getenv("SIA_MAX_RECORDS", "2000"))
+    default_cutout_size_deg: float = float(os.getenv("DEFAULT_CUTOUT_SIZE_DEG", "0.25"))
     max_cutout_size_deg: float = float(os.getenv("MAX_CUTOUT_SIZE_DEG", "0.5"))
     cache_dir: str = os.getenv("CACHE_DIR", ".cache")
     http_timeout_s: float = float(os.getenv("HTTP_TIMEOUT_S", "60"))

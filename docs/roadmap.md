@@ -8,16 +8,20 @@
 
 ## Milestone 1: point search + blink comparator (MVP)
 
-- [x] Run `/api/frames` against real IRSA (column names match; 101 band-2 frames at RA 127.69, Dec -39.18)
-- [ ] Replace `tests/fixtures/sia_sample_synthetic.csv` with a real SIA response
-- [x] Run `/api/cutout.png` against real IRSA (returns a star-field PNG)
-- [ ] Check image orientation (north up?) against the sky map, and whether 0.1° (58 px) is too small
-- [ ] Check the Aladin Lite click payload (`e.ra`, `e.dec`) and `gotoObject` callback in the browser
-- [ ] One display scale per sequence: add `/api/scale` (or compute from the first frame) and pass
-      vmin/vmax to every cutout
-- [ ] Group frames sensibly: several frames can share one planning period; decide whether to show all
-      or one per period
-- [ ] Loading and error states for images that IRSA can't cut out
+Team decisions (2026-09-22): grouping is switchable, default one frame per planning period;
+cutouts 0.25° wide; band 3 selected on first load.
+
+- [x] Run `/api/frames` and `/api/cutout.png` against real IRSA
+- [x] Real SIA response as test fixture (`tests/fixtures/sia_spherex_qr2_band2.csv`)
+- [x] Frame grouping: `group=period|pass|all`, keeps the best-centered frame in each group; UI toggle
+- [x] One brightness scale per sequence (`/api/scale`), so frames don't flicker
+- [x] North-up reprojection: SPHEREx's orientation changes between sky passes (~193° at the test
+      spot), so every cutout is resampled onto the same north-up, east-left grid. Checked against 2MASS.
+- [x] Defaults: 0.25° cutouts, band 3
+- [x] Loading and error states; frames IRSA can't cut out (target just off the image) are skipped
+- [x] Browser check in headless Chromium: coordinate search, name lookup (M42), map click, grouping toggle
+- [ ] Hide single-pixel hits (cosmic rays, bad pixels) using the FLAGS extension; they show up as
+      isolated dots that differ from frame to frame and could be mistaken for moving objects
 - [ ] Visual design pass (to discuss with the team)
 
 ## Milestone 2: track a named object

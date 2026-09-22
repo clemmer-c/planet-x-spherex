@@ -24,6 +24,12 @@ class ApiTest(unittest.TestCase):
 
     def test_frames_validates_input(self):
         self.assertEqual(self.client.get("/api/frames", params={"ra": 400, "dec": 0}).status_code, 422)
+        bad_group = {"ra": 10, "dec": 0, "group": "week"}
+        self.assertEqual(self.client.get("/api/frames", params=bad_group).status_code, 422)
+
+    def test_scale_blocks_foreign_urls(self):
+        r = self.client.get("/api/scale", params={"url": "https://example.com/a.fits", "ra": 1, "dec": 1})
+        self.assertEqual(r.status_code, 400)
 
     def test_cutout_blocks_foreign_urls(self):
         r = self.client.get(

@@ -14,11 +14,18 @@ const BANDS = [
   { value: 6, label: "Band 6 (4.42-5.00 µm)" },
 ];
 
+const GROUPS = [
+  { value: "period", label: "One per planning period (a few days apart)" },
+  { value: "pass", label: "One per sky pass (about 6 months apart)" },
+  { value: "all", label: "Every image" },
+];
+
 export default function App() {
   const [aladin, setAladin] = useState(null);
   const [target, setTarget] = useState(null);
-  const [band, setBand] = useState(1);
-  const { frames, loading, error } = useFrames(target, band);
+  const [band, setBand] = useState(3);
+  const [group, setGroup] = useState("period");
+  const { frames, totalFrames, loading, error } = useFrames(target, band, group);
 
   return (
     <main className="app">
@@ -34,6 +41,16 @@ export default function App() {
               </option>
             ))}
           </select>
+        </label>{" "}
+        <label>
+          Show{" "}
+          <select value={group} onChange={(e) => setGroup(e.target.value)}>
+            {GROUPS.map((g) => (
+              <option key={g.value} value={g.value}>
+                {g.label}
+              </option>
+            ))}
+          </select>
         </label>
       </header>
 
@@ -41,6 +58,9 @@ export default function App() {
 
       <div>
         {!target && <p>Search for an object or click the sky map to pick a spot.</p>}
+        {target && !loading && !error && frames.length === 0 && (
+          <p>SPHEREx hasn't released any images of this spot in this band yet.</p>
+        )}
         {target && frames.length > 0 && <FramePlayer frames={frames} target={target} />}
       </div>
 
@@ -48,7 +68,7 @@ export default function App() {
         {target && formatRaDec(target)}
         {loading && " · Searching SPHEREx images..."}
         {error && ` · ${error}`}
-        {target && !loading && !error && ` · ${frames.length} images found`}
+        {target && !loading && !error && ` · showing ${frames.length} of ${totalFrames} images`}
       </p>
     </main>
   );

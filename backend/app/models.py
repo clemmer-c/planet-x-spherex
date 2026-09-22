@@ -15,6 +15,9 @@ class Frame(BaseModel):
     mjd_start: float | None = None
     wavelength_min_um: float | None = None
     wavelength_max_um: float | None = None
+    center_ra: float | None = None  # center of the full image, degrees
+    center_dec: float | None = None
+    group_size: int = 1  # how many frames this one stands for after grouping
 
 
 class FrameList(BaseModel):
@@ -22,5 +25,14 @@ class FrameList(BaseModel):
     dec: float
     radius_deg: float
     band: int | None
-    count: int
+    group: str  # "period", "pass" or "all"
+    total_frames: int  # before grouping
+    count: int  # after grouping
     frames: list[Frame]  # sorted oldest first
+
+
+class Scale(BaseModel):
+    """Display limits in MJy/sr, shared by every frame in a sequence so brightness doesn't flicker."""
+
+    vmin: float
+    vmax: float

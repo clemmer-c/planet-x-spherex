@@ -1,10 +1,11 @@
-"""GET /api/frames: every SPHEREx image covering a sky position, oldest first."""
+"""GET /api/frames: SPHEREx images covering a sky position, oldest first."""
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.config import settings
 from app.models import Frame, FrameList
+from app.services.grouping import GROUP_MODES, group_frames
 from app.services.sia import build_sia_params, parse_sia_csv
 
 router = APIRouter(prefix="/api", tags=["frames"])
@@ -17,6 +18,11 @@ async def list_frames(
     dec: float = Query(..., ge=-90, le=90, description="Declination, degrees"),
     radius: float = Query(0.01, gt=0, le=1, description="Search radius, degrees"),
     band: int | None = Query(None, ge=1, le=6, description="SPHEREx band / detector 1-6"),
+    group: str = Query(
+        "period",
+        pattern="^(" + "|".join(GROUP_MODES) + ")$",
+        description="period = one per planning period, pass = one per sky pass, all = every frame",
+    ),
 ):
     params = build_sia_params(
         ra, dec, radius, settings.sia_collection, band=band, max_records=settings.sia_max_records
@@ -28,5 +34,15 @@ async def list_frames(
     except httpx.HTTPError as exc:
         raise HTTPException(502, f"IRSA image search failed: {exc}") from exc
 
-    frames = [Frame(**f) for f in parse_sia_csv(resp.text, band=band)]
-    return FrameList(ra=ra, dec=dec, radius_deg=radius, band=band, count=len(frames), frames=frames)
+    all_frames = parse_sia_csv(resp.text, band=band)
+    grouped = group_frames(all_frames, ra, dec, mode=group)
+    return FrameList(
+        ra=ra,
+        dec=dec,
+        radius_deg=radius,
+        band=band,
+        group=group,
+        total_frames=len(all_frames),
+        count=len(grouped),
+        frames=[Frame(**f) for f in grouped],
+    )

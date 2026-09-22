@@ -106,6 +106,8 @@ def parse_sia_csv(text: str, band: int | None = None) -> list[dict]:
                 "time_end": mjd_to_iso(t_max) if t_max is not None else None,
                 "wavelength_min_um": em_min * 1e6 if em_min is not None else None,
                 "wavelength_max_um": em_max * 1e6 if em_max is not None else None,
+                "center_ra": _float(row.get("s_ra")),  # image center, used to pick well-centered frames
+                "center_dec": _float(row.get("s_dec")),
             }
         )
     frames.sort(key=lambda f: (f["mjd_start"] is None, f["mjd_start"] or 0, f["obs_id"]))

@@ -1,12 +1,17 @@
-"""The fixture CSV is made up to match IRSA's documented columns. Replace it with a real
-SIA response once someone runs a live query (see docs/roadmap.md)."""
+"""Parser tests against a real SIA response.
+
+Fixture: tests/fixtures/sia_spherex_qr2_band2.csv is IRSA's answer on 2026-09-22 to
+COLLECTION=spherex_qr2, POS=CIRCLE 127.69444 -39.1776 0.01, BAND=band 2 range,
+trimmed to the columns we use. It includes rows from neighbouring detectors because
+SIA's BAND filter matches any overlap in wavelength.
+"""
 
 import unittest
 from pathlib import Path
 
 from app.services.sia import build_sia_params, mjd_to_iso, parse_filename, parse_sia_csv
 
-FIXTURE = Path(__file__).parent / "fixtures" / "sia_sample_synthetic.csv"
+FIXTURE = Path(__file__).parent / "fixtures" / "sia_spherex_qr2_band2.csv"
 
 
 class BuildParamsTest(unittest.TestCase):
@@ -38,16 +43,22 @@ class ParseTest(unittest.TestCase):
     def test_mjd(self):
         self.assertEqual(mjd_to_iso(60000.0), "2023-02-25T00:00:00Z")
 
-    def test_csv_sorted_and_filtered(self):
-        frames = parse_sia_csv(FIXTURE.read_text())
-        self.assertEqual(len(frames), 3)  # calibration row dropped
-        self.assertEqual([f["planning_period"] for f in frames], ["2025W17_4B", "2025W17_4B", "2025W19_2B"])
-        self.assertAlmostEqual(frames[0]["wavelength_min_um"], 1.10)
+    def test_real_response(self):
+        frames = parse_sia_csv(FIXTURE.read_text(), band=2)
+        self.assertEqual(len(frames), 101)
+        self.assertEqual({f["detector"] for f in frames}, {2})
+        self.assertEqual(len({f["planning_period"] for f in frames}), 12)
+        times = [f["mjd_start"] for f in frames]
+        self.assertEqual(times, sorted(times))
+        first = frames[0]
+        self.assertTrue(first["access_url"].startswith("https://irsa.ipac.caltech.edu/ibe/data/spherex/"))
+        self.assertIsNotNone(first["center_ra"])
+        self.assertGreater(first["wavelength_min_um"], 1.0)
 
-    def test_csv_band_filter(self):
-        frames = parse_sia_csv(FIXTURE.read_text(), band=3)
-        self.assertEqual({f["detector"] for f in frames}, {3})
-        self.assertEqual(len(frames), 2)
+    def test_without_band_filter_keeps_neighbouring_detectors(self):
+        detectors = {f["detector"] for f in parse_sia_csv(FIXTURE.read_text())}
+        self.assertIn(2, detectors)
+        self.assertGreater(len(detectors), 1)
 
 
 if __name__ == "__main__":

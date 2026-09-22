@@ -19,8 +19,9 @@ Interactive API docs: http://localhost:8000/docs
 | Endpoint | What it does | Status |
 |---|---|---|
 | `GET /api/health` | Liveness check | done |
-| `GET /api/frames?ra=&dec=&radius=&band=` | All SPHEREx images covering a spot, oldest first (IRSA SIA v2) | written, not yet run against IRSA |
-| `GET /api/cutout.png?url=&ra=&dec=&size=&stretch=&vmin=&vmax=&subtract_zodi=` | PNG cutout of one image | written, not yet run against IRSA |
+| `GET /api/frames?ra=&dec=&radius=&band=&group=` | SPHEREx images covering a spot, oldest first (IRSA SIA v2). `group` = `period` (default, one per planning period), `pass` (one per sky pass) or `all` | done, tested on live IRSA |
+| `GET /api/scale?url=&ra=&dec=&size=` | Brightness limits (`vmin`, `vmax`) measured on one frame, to reuse for the whole sequence | done |
+| `GET /api/cutout.png?url=&ra=&dec=&size=&stretch=&vmin=&vmax=&subtract_zodi=&north_up=` | PNG cutout of one image, north up. 404 if the image doesn't actually cover the target | done, tested on live IRSA |
 | `GET /api/objects/{name}/frames` | Images of a named comet/asteroid (IRSA MOST) | milestone 2, returns 501 |
 
 ## Code layout
@@ -38,3 +39,8 @@ Interactive API docs: http://localhost:8000/docs
   same spot in the same band can be at slightly different wavelengths, so some brightness change between
   frames is expected even for a star that isn't varying. Movement is the more reliable signal.
 - For a blink sequence, pass the same `vmin`/`vmax` to every frame so brightness doesn't flicker.
+- SPHEREx's orientation on the sky changes between passes (about 193° at our test spot). Cutouts are
+  resampled onto a north-up, east-left grid (`north_up=true`, the default) so stars stay put between frames.
+  We ask IRSA for a cutout 1.45x wider than requested so the rotated corners are filled.
+- SIA sometimes lists an image whose pixels just miss the target. IRSA then answers the cutout request
+  with 422 "Arrays do not overlap"; we return 404 and the frontend skips that frame.

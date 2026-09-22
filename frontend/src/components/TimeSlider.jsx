@@ -16,7 +16,8 @@ export default function TimeSlider({ frames, index, onChange }) {
       />
       <p>
         Frame {index + 1} of {frames.length}: {date}
-        {frame.planning_period && ` (planning period ${frame.planning_period})`}
+        {frame.planning_period && ` · planning period ${frame.planning_period}`}
+        {frame.group_size > 1 && ` · best-centered of ${frame.group_size} images in this group`}
       </p>
     </div>
   );

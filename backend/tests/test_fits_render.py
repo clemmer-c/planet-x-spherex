@@ -6,7 +6,58 @@ import numpy as np
 from PIL import Image
 
 from app.services.cache import DiskCache
-from app.services.fits_render import stretch_to_uint8, to_png
+from app.services.fits_render import auto_limits, stretch_to_uint8, to_png
+
+
+class NorthUpTest(unittest.TestCase):
+    def _rotated_image(self, angle_deg):
+        """A 101x101 image with one bright pixel 20 px north of the center, in a rotated WCS."""
+        from astropy.wcs import WCS
+
+        step = 6.15 / 3600
+        a = np.radians(angle_deg)
+        w = WCS(naxis=2)
+        w.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+        w.wcs.crval = [150.0, 20.0]
+        w.wcs.crpix = [51, 51]
+        w.wcs.cd = step * np.array([[-np.cos(a), np.sin(a)], [np.sin(a), np.cos(a)]])
+        x, y = w.world_to_pixel_values(150.0, 20.0 + 20 * step)
+        data = np.zeros((101, 101))
+        data[int(round(float(y))), int(round(float(x)))] = 100.0
+        return data, w.to_header()
+
+    def test_bright_pixel_ends_up_north_for_any_rotation(self):
+        from app.services.fits_render import reproject_north_up
+
+        for angle in (0, 90, 193, 270):
+            data, header = self._rotated_image(angle)
+            out = reproject_north_up(data, header, 150.0, 20.0, size_deg=41 * 6.15 / 3600)
+            self.assertEqual(out.shape, (41, 41))
+            y, x = np.unravel_index(np.nanargmax(out), out.shape)
+            # Top row (north) in FITS order. Within 1 px: at odd angles the source pixel center
+            # isn't exactly on the grid, so bilinear sampling spreads it over neighbours.
+            self.assertLessEqual(abs(int(y) - 40), 1, f"angle {angle}")
+            self.assertLessEqual(abs(int(x) - 20), 1, f"angle {angle}")
+
+    def test_outside_is_nan(self):
+        from app.services.fits_render import reproject_north_up
+
+        data, header = self._rotated_image(0)
+        out = reproject_north_up(data, header, 150.0, 20.0, size_deg=0.5)  # bigger than the source image
+        self.assertTrue(np.isnan(out[0, 0]))
+
+
+class AutoLimitsTest(unittest.TestCase):
+    def test_ignores_nan_and_orders_limits(self):
+        data = np.arange(100, dtype=float).reshape(10, 10)
+        data[0, 0] = np.nan
+        lo, hi = auto_limits(data)
+        self.assertLess(lo, hi)
+        self.assertGreaterEqual(lo, 1)
+
+    def test_empty_image(self):
+        with self.assertRaises(ValueError):
+            auto_limits(np.full((3, 3), np.nan))
 
 
 class StretchTest(unittest.TestCase):
