@@ -24,7 +24,11 @@ cutouts 0.25° wide; band 3 selected on first load.
       Cosmic rays are deliberately left in: their flags are also set on real bright and moving objects,
       and single frames can't separate them from real stars. The UI explains how to tell them apart.
 - [x] Retries for IRSA's intermittent "503 Server busy" and a cap on concurrent requests
-- [ ] Visual design pass (to discuss with the team)
+- [x] Visual design (2026-09-22): dark theme from the team palette (#013025, #01465F, #117D56, #A1CD3F,
+      #CCE58F), Inter for text, Cormorant standing in for Astralaga (licence needed for web use; swap-in
+      instructions in frontend/src/index.css), site name "SPHEREx Star Gazing". Animations: fade/slide-in,
+      hover and press feedback, pulsing object ring, slow drifting starfield; all off with reduced motion.
+- [x] Saturated pixels (e.g. the Orion Nebula core) filled instead of showing as black holes
 
 ## Milestone 2: track a named object
 

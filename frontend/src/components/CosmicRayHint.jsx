@@ -3,8 +3,9 @@
 export default function CosmicRayHint() {
   return (
     <p className="hint">
-      Tip: a dot that shows up in only one frame is usually a cosmic ray, a particle from space hitting the
-      detector. A real asteroid or comet appears in several frames in a row, moving steadily in one direction.
+      <strong>Tip:</strong> a dot that shows up in only one frame is usually a cosmic ray, a particle from space
+      hitting the detector. A real asteroid or comet appears in several frames in a row, moving steadily in one
+      direction.
     </p>
   );
 }

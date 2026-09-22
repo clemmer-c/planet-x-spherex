@@ -16,30 +16,37 @@ export default function ObjectSearch({ onSearch, matches, activeId }) {
 
   return (
     <div className="object-search">
-      <form onSubmit={submit}>
-        <label htmlFor="object-search">Comet, asteroid or planet</label>
-        <input
-          id="object-search"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Vesta, 3I, C/2025 N1, Neptune…"
-        />
-        <button type="submit">Find</button>
+      <form onSubmit={submit} className="search">
+        <label htmlFor="object-search" className="field-label">
+          Comet, asteroid or planet
+        </label>
+        <div className="search-row">
+          <input
+            id="object-search"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Vesta, 3I, C/2025 N1, Neptune…"
+            autoComplete="off"
+          />
+          <button type="submit" className="btn btn-primary">
+            Find
+          </button>
+        </div>
       </form>
 
       {matches && matches.length > 0 && (
-        <div className="object-matches" role="group" aria-label="Matching objects">
+        <div className="object-matches reveal" role="group" aria-label="Matching objects">
           <p>That name matches more than one object. Which did you mean?</p>
           <ul>
             {matches.map((m) => (
               <li key={m.naif_id}>
-                <button type="button" onClick={() => onSearch({ naif_id: m.naif_id })}>
-                  {m.name}
-                </button>{" "}
-                <small>
-                  {m.type}
-                  {m.designation ? ` · ${m.designation}` : ""}
-                </small>
+                <button type="button" className="match" onClick={() => onSearch({ naif_id: m.naif_id })}>
+                  <span className="match-name">{m.name}</span>
+                  <span className="match-meta">
+                    {m.type}
+                    {m.designation ? ` · ${m.designation}` : ""}
+                  </span>
+                </button>
               </li>
             ))}
           </ul>
@@ -47,19 +54,20 @@ export default function ObjectSearch({ onSearch, matches, activeId }) {
       )}
 
       <div className="featured" role="group" aria-label="Featured objects">
-        <p>Or try one of these:</p>
+        <p className="field-label">Featured</p>
         <ul>
-          {featured.map((f) => (
-            <li key={f.id}>
+          {featured.map((f, i) => (
+            <li key={f.id} className="reveal" style={{ "--delay": `${200 + i * 60}ms` }}>
               <button
                 type="button"
+                className="feature-chip"
                 aria-pressed={activeId === f.id}
                 onClick={() => onSearch(f.query, f)}
                 title={f.blurb}
               >
-                {f.label}
-              </button>{" "}
-              <small>{f.kind}</small>
+                <span className="feature-name">{f.label}</span>
+                <span className="feature-kind">{f.kind}</span>
+              </button>
             </li>
           ))}
         </ul>

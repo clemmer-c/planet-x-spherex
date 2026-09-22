@@ -26,6 +26,8 @@ def read_spherex_image(fits_bytes: bytes, subtract_zodi: bool = True, fix_defect
         if fix_defects and "FLAGS" in hdul:
             mask = defect_mask(np.asarray(hdul["FLAGS"].data), hdul["FLAGS"].header)
             data = fill_from_neighbors(data, mask)
+        if fix_defects:
+            data = fill_blank_pixels(data)
         header = hdul["IMAGE"].header.copy()
     return data, header
 
@@ -47,6 +49,46 @@ def defect_mask(flags: np.ndarray, header=None) -> np.ndarray:
         bit = header.get(key, default) if header is not None else default
         bits |= 1 << int(bit)
     return (np.asarray(flags).astype(np.int64) & bits) != 0
+
+
+def fill_blank_pixels(data: np.ndarray, passes: int = 3, bright_pct: float = 99.0) -> np.ndarray:
+    """Fill NaN pixels inside the image so they don't show up as black holes.
+
+    Most NaNs inside a SPHEREx image are saturated pixels (flagged OVERFLOW) in the cores of bright
+    stars and nebulae, e.g. the Orion Nebula. A hole in a bright region is filled with the brightest
+    neighbour, so the core looks white; elsewhere with the neighbours' median. Repeated a few times
+    for larger saturated cores. The black area outside the detector isn't touched here: it only
+    appears later, when the cutout is reprojected.
+    """
+    holes = ~np.isfinite(data)
+    if not holes.any() or holes.all():
+        return data
+    from numpy.lib.stride_tricks import sliding_window_view
+    import warnings
+
+    finite = data[~holes]
+    bright = np.percentile(finite, bright_pct)
+    out = np.where(holes, np.nan, data)
+    for _ in range(passes):
+        holes = np.isnan(out)
+        if not holes.any():
+            break
+        windows = sliding_window_view(np.pad(out, 1, constant_values=np.nan), (3, 3))
+        ys, xs = np.nonzero(holes)
+        patch = windows[ys, xs].reshape(len(ys), 9)
+        # Only fill enclosed holes (at least 5 of 8 neighbours known). A large blank area, such as the
+        # part of a cutout beyond the detector edge, has at most 3 known neighbours along its
+        # border, so it is never eaten into.
+        enough = np.isfinite(patch).sum(axis=1) >= 5
+        if not enough.any():
+            break
+        ys, xs, patch = ys[enough], xs[enough], patch[enough]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            med = np.nanmedian(patch, axis=1)
+            mx = np.nanmax(patch, axis=1)
+        out[ys, xs] = np.where(med >= bright, mx, med)
+    return out
 
 
 def fill_from_neighbors(data: np.ndarray, mask: np.ndarray) -> np.ndarray:

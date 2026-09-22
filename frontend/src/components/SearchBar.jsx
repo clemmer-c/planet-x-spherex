@@ -20,6 +20,7 @@ export default function SearchBar({ aladin, onTarget }) {
       return;
     }
     const name = text.trim();
+    if (!name) return;
     aladin.gotoObject(name, {
       success: (raDec) => {
         const [ra, dec] = Array.isArray(raDec) ? raDec : aladin.getRaDec();
@@ -30,16 +31,27 @@ export default function SearchBar({ aladin, onTarget }) {
   }
 
   return (
-    <form onSubmit={submit} className="search-bar">
-      <label htmlFor="sky-search">Object name or coordinates</label>
-      <input
-        id="sky-search"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="M42, or 127.69 -39.17"
-      />
-      <button type="submit">Go</button>
-      {error && <p role="alert">{error}</p>}
+    <form onSubmit={submit} className="search">
+      <label htmlFor="sky-search" className="field-label">
+        Star, galaxy or coordinates
+      </label>
+      <div className="search-row">
+        <input
+          id="sky-search"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="M42, or 127.69 -39.17"
+          autoComplete="off"
+        />
+        <button type="submit" className="btn btn-primary">
+          Go
+        </button>
+      </div>
+      {error && (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

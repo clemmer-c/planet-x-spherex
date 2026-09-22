@@ -1,6 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+// Fonts are bundled with the site (no third-party font requests).
+// Inter for text; Cormorant stands in for Astralaga until a web licence is in place (see index.css).
+import "@fontsource-variable/inter";
+import "@fontsource/cormorant/500.css";
+import "@fontsource/cormorant/600.css";
+import "@fontsource/cormorant/500-italic.css";
 import "./index.css";
 
 createRoot(document.getElementById("root")).render(

@@ -21,6 +21,7 @@ export default function FramePlayer({ frames, centerFor, markerFor, initialIndex
   const [imageStatus, setImageStatus] = useState({}); // index -> "loaded" | "error"
   const statusRef = useRef(imageStatus);
   statusRef.current = imageStatus;
+  const lastShownRef = useRef(null);
   const centerRef = useRef(centerFor);
   centerRef.current = centerFor;
 
@@ -29,6 +30,7 @@ export default function FramePlayer({ frames, centerFor, markerFor, initialIndex
     setIndex(Math.min(Math.max(initialIndex, 0), Math.max(frames.length - 1, 0)));
     setPlaying(false);
     setImageStatus({});
+    lastShownRef.current = null;
     if (!frames.length) return undefined;
     const controller = new AbortController();
     setScale({ status: "loading", vmin: null, vmax: null });
@@ -101,48 +103,88 @@ export default function FramePlayer({ frames, centerFor, markerFor, initialIndex
   const frame = frames[Math.min(index, frames.length - 1)];
   const status = imageStatus[index];
   const marker = markerFor ? markerFor(frame) : null;
+  // While the next frame loads, keep the last one that loaded on screen underneath it, so stepping
+  // through frames never flashes to black.
+  if (status === "loaded") lastShownRef.current = index;
+  const under = lastShownRef.current;
+  const showUnder = under != null && under !== index && under < urls.length && status !== "loaded";
+
+  const step = (delta) => {
+    setPlaying(false);
+    setIndex((i) => (i + delta + frames.length) % frames.length);
+  };
 
   return (
     <section className="frame-player">
       <div className="frame-view">
-        {!scaleKnown && <p>Preparing images…</p>}
+        {!scaleKnown && <div className="frame-skeleton" aria-live="polite">Preparing images…</div>}
         {scaleKnown && status === "error" && (
-          <p role="alert">IRSA couldn't make a cutout for this frame. Try the next one.</p>
+          <div className="frame-error" role="alert">
+            IRSA couldn't make a cutout for this frame. Try the next one.
+          </div>
         )}
         {scaleKnown && status !== "error" && (
           <div className="frame-image">
+            {showUnder && <img className="frame-under" src={urls[under]} alt="" aria-hidden="true" />}
             <img
               key={urls[index]}
+              className={status === "loaded" ? "is-loaded" : "is-loading"}
               src={urls[index]}
               onLoad={() => markStatus(index, "loaded")}
               onError={() => markStatus(index, "error")}
               alt={`SPHEREx band ${frame.detector ?? "?"} image from ${frame.time_start ?? "unknown date"}`}
             />
             {marker && status === "loaded" && (
-              <svg className="frame-marker" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <circle cx={marker.x * 100} cy={marker.y * 100} r="7" fill="none" strokeWidth="0.8" />
+              <svg className="frame-marker" viewBox="0 0 100 100" aria-hidden="true">
+                <circle className="ring" cx={marker.x * 100} cy={marker.y * 100} r="7" />
+                <circle className="ring-pulse" cx={marker.x * 100} cy={marker.y * 100} r="7" />
               </svg>
+            )}
+            {status === undefined && (
+              <span className="frame-loading" aria-live="polite">
+                Loading…
+              </span>
             )}
           </div>
         )}
-        {scaleKnown && status === undefined && <p aria-live="polite">Loading image…</p>}
       </div>
       {scale.status === "failed" && (
-        <p>Couldn't measure a shared brightness scale, so each frame is scaled on its own.</p>
+        <p className="muted small">Couldn't measure a shared brightness scale, so each frame is scaled on its own.</p>
       )}
-      <TimeSlider frames={frames} index={index} onChange={setIndex} />
+      <TimeSlider frames={frames} index={index} onChange={(i) => { setPlaying(false); setIndex(i); }} />
+      <div className="player-controls">
+        <button type="button" className="btn btn-icon" onClick={() => step(-1)} disabled={frames.length < 2} aria-label="Previous frame">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary btn-play"
+          onClick={() => setPlaying((p) => !p)}
+          disabled={frames.length < 2 || !scaleKnown}
+        >
+          {playing ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" /></svg>
+          )}
+          {playing ? "Pause" : "Play"}
+        </button>
+        <button type="button" className="btn btn-icon" onClick={() => step(1)} disabled={frames.length < 2} aria-label="Next frame">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+        <div className="speed" role="radiogroup" aria-label="Playback speed">
+          {[
+            [1500, "Slow"],
+            [700, "Normal"],
+            [300, "Fast"],
+          ].map(([ms, label]) => (
+            <button key={ms} type="button" role="radio" aria-checked={intervalMs === ms} onClick={() => setIntervalMs(ms)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       {details && details(frame, index)}
-      <button type="button" onClick={() => setPlaying((p) => !p)} disabled={frames.length < 2 || !scaleKnown}>
-        {playing ? "Pause" : "Play"}
-      </button>
-      <label>
-        Speed{" "}
-        <select value={intervalMs} onChange={(e) => setIntervalMs(Number(e.target.value))}>
-          <option value={1500}>Slow</option>
-          <option value={700}>Normal</option>
-          <option value={300}>Fast</option>
-        </select>
-      </label>
     </section>
   );
 }

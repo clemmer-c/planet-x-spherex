@@ -114,20 +114,23 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
           <>
             <dt>Distance from Earth</dt>
             <dd>
-              {frame.earth_distance_au.toFixed(2)} AU (light takes {((frame.earth_distance_au * 499) / 60).toFixed(0)}{" "}
-              minutes to get here)
+              {frame.earth_distance_au.toFixed(2)} AU
+              <span className="muted"> · light takes {((frame.earth_distance_au * 499) / 60).toFixed(0)} min</span>
             </dd>
           </>
         )}
         {frame.predicted_vmag != null && (
           <>
             <dt>Predicted brightness</dt>
-            <dd>magnitude {frame.predicted_vmag.toFixed(1)} in visible light</dd>
+            <dd>
+              magnitude {frame.predicted_vmag.toFixed(1)}
+              <span className="muted"> · visible light</span>
+            </dd>
           </>
         )}
         {motion && (
           <>
-            <dt>Moved since the previous frame</dt>
+            <dt>Moved since last frame</dt>
             <dd>
               {motion.pixels.toFixed(1)} pixels ({motion.arcsec.toFixed(0)}″) in {formatHours(motion.hours)}
             </dd>
@@ -138,44 +141,58 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
   };
 
   return (
-    <div className="object-explorer">
+    <div className="explorer object-explorer">
       <ObjectSearch onSearch={search} matches={follow.matches} activeId={preset?.id} />
 
+      {!query && (
+        <div className="empty-state">
+          <h2>Follow something that moves</h2>
+          <p>
+            Search for a comet, asteroid or planet, or start with one of the featured objects. SPHEREx images are
+            lined up in time so you can watch it travel across the stars.
+          </p>
+        </div>
+      )}
+
       {query && (
-        <fieldset className="view-toggle">
-          <legend>View</legend>
+        <fieldset className="segmented view-toggle">
+          <legend className="field-label">View</legend>
           <label>
-            <input type="radio" name="view" checked={view === "follow"} onChange={() => switchView("follow")} /> Follow
-            the object
+            <input type="radio" name="view" checked={view === "follow"} onChange={() => switchView("follow")} />
+            <span>Follow the object</span>
           </label>
           <label>
-            <input type="radio" name="view" checked={view === "fixed"} onChange={() => switchView("fixed")} /> Fixed patch
-            of sky
+            <input type="radio" name="view" checked={view === "fixed"} onChange={() => switchView("fixed")} />
+            <span>Fixed patch of sky</span>
           </label>
         </fieldset>
       )}
 
       {follow.object && (
-        <div className="object-heading">
+        <div className="result-heading object-heading" key={follow.object.name}>
           <h2>{follow.object.name}</h2>
-          {preset?.blurb && <p>{preset.blurb}</p>}
-          <p>
+          {preset?.blurb && <p className="blurb">{preset.blurb}</p>}
+          <p className="muted">
             {view === "follow"
-              ? `The object stays in the ring at the center while the stars behind it change. Showing ${follow.frames.length} of ${follow.totalFrames} images in this band.`
-              : `The stars stay put and the ring marks where the object is. ${fixedFrames.length} images keep it in this patch of sky.`}
+              ? `The object stays in the ring while the stars behind it change. Showing ${follow.frames.length} of ${follow.totalFrames} images in this band.`
+              : `The stars stay put and the ring marks the object. ${fixedFrames.length} images keep it in this patch of sky.`}
           </p>
         </div>
       )}
 
       {loading && (
-        <p aria-live="polite">
-          Asking IRSA where this object was during every SPHEREx exposure. The first search for an object can
-          take up to a minute…
+        <p className="loading-line" aria-live="polite">
+          Asking IRSA where this object was during every SPHEREx exposure. The first search for an object can take
+          up to a minute…
         </p>
       )}
-      {error && !follow.matches && <p role="alert">{error}</p>}
+      {error && !follow.matches && (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      )}
       {!loading && !error && follow.object && follow.frames.length === 0 && (
-        <p>SPHEREx hasn't released any images of this object in this band yet. Try another band.</p>
+        <p className="muted">SPHEREx hasn't released any images of this object in this band yet. Try another band.</p>
       )}
 
       {!loading && frames.length > 0 && (
@@ -192,6 +209,7 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
       {view === "fixed" && !loading && current && anchor && current.time_start !== anchor.time && (
         <button
           type="button"
+          className="btn btn-ghost"
           onClick={() =>
             setAnchor({ ra: current.object_ra, dec: current.object_dec, time: current.time_start, key: anchorKey })
           }
@@ -199,13 +217,13 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange }) {
           Center the view here
         </button>
       )}
-      {!loading && frames.length > 0 && <CosmicRayHint />}
       {view === "fixed" && !loading && anchor && fixedFrames.length <= 1 && (
-        <p>
+        <p className="muted">
           {fixedFrames.length === 0 ? "No images" : "Only one image"} keep the object in this patch of sky. Pick
           another frame in the follow view and switch back, or try another band.
         </p>
       )}
+      {!loading && frames.length > 0 && <CosmicRayHint />}
     </div>
   );
 }

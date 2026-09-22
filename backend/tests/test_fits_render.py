@@ -75,6 +75,48 @@ class DefectTest(unittest.TestCase):
         self.assertTrue(np.isnan(lonely[0, 0]))
 
 
+class BlankPixelTest(unittest.TestCase):
+    def test_saturated_core_becomes_bright(self):
+        from app.services.fits_render import fill_blank_pixels
+
+        data = np.ones((9, 9))
+        data[3:6, 3:6] = 100.0  # bright star
+        data[4, 4] = np.nan  # saturated center
+        out = fill_blank_pixels(data)
+        self.assertEqual(out[4, 4], 100.0)
+
+    def test_faint_hole_gets_median(self):
+        from app.services.fits_render import fill_blank_pixels
+
+        data = np.ones((9, 9))
+        data[0, 0] = 50.0
+        data[5, 5] = np.nan
+        self.assertEqual(fill_blank_pixels(data)[5, 5], 1.0)
+
+    def test_big_blank_edge_region_not_filled(self):
+        from app.services.fits_render import fill_blank_pixels
+
+        data = np.ones((10, 10))
+        data[:, :4] = np.nan  # beyond the detector edge
+        out = fill_blank_pixels(data, passes=5)
+        self.assertTrue(np.isnan(out[:, :4]).all())
+
+    def test_larger_saturated_blob_filled(self):
+        from app.services.fits_render import fill_blank_pixels
+
+        data = np.ones((11, 11))
+        data[2:9, 2:9] = 100.0
+        data[4:7, 4:7] = np.nan  # 3x3 saturated core
+        out = fill_blank_pixels(data)
+        self.assertFalse(np.isnan(out).any())
+        self.assertEqual(out[5, 5], 100.0)
+
+    def test_all_nan_left_alone(self):
+        from app.services.fits_render import fill_blank_pixels
+
+        self.assertTrue(np.isnan(fill_blank_pixels(np.full((3, 3), np.nan))).all())
+
+
 class AutoLimitsTest(unittest.TestCase):
     def test_ignores_nan_and_orders_limits(self):
         data = np.arange(100, dtype=float).reshape(10, 10)

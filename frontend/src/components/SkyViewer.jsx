@@ -36,7 +36,7 @@ export default function SkyViewer({ target, onPick, onReady, overlay }) {
       aladin.on("click", (e) => {
         if (e && Number.isFinite(e.ra) && Number.isFinite(e.dec)) onPickRef.current?.({ ra: e.ra, dec: e.dec });
       });
-      layerRef.current = A.graphicOverlay({ color: "#ff5050", lineWidth: 2 });
+      layerRef.current = A.graphicOverlay({ color: "#A1CD3F", lineWidth: 2 });
       aladin.addOverlay(layerRef.current);
       aladinRef.current = aladin;
       setReady(true);

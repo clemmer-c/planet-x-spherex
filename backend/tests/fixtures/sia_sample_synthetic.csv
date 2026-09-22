@@ -1,0 +1,5 @@
+obs_id,access_url,t_min,t_max,em_min,em_max,s_ra,s_dec
+level2_2025W19_2B_0073_2D3,https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2025W19_2B/l2b-v20-2025-247/3/level2_2025W19_2B_0073_2D3_spx_l2b-v20-2025-247.fits,60810.5,60810.501,1.63e-06,2.41e-06,127.7,-39.18
+level2_2025W17_4B_0001_1D2,https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2025W17_4B/l2b-v20-2025-240/2/level2_2025W17_4B_0001_1D2_spx_l2b-v20-2025-240.fits,60795.25,60795.251,1.10e-06,1.62e-06,127.69,-39.17
+level2_2025W17_4B_0001_1D3,https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2025W17_4B/l2b-v20-2025-240/3/level2_2025W17_4B_0001_1D3_spx_l2b-v20-2025-240.fits,60795.25,60795.251,1.63e-06,2.41e-06,127.69,-39.17
+cal_row,https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/dark/cal-drk-v4-2025-161/1/dark_D1_spx_cal-drk-v4-2025-161.fits,,,,,,
