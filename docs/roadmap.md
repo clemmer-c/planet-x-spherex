@@ -8,9 +8,10 @@
 
 ## Milestone 1: point search + blink comparator (MVP)
 
-- [ ] Run `/api/frames` against real IRSA; replace `tests/fixtures/sia_sample_synthetic.csv` with a real
-      response and fix any column-name differences (`t_min`, `em_min`, `access_url`, `obs_id`)
-- [ ] Run `/api/cutout.png` against real IRSA and check the image orientation and stretch look right
+- [x] Run `/api/frames` against real IRSA (column names match; 101 band-2 frames at RA 127.69, Dec -39.18)
+- [ ] Replace `tests/fixtures/sia_sample_synthetic.csv` with a real SIA response
+- [x] Run `/api/cutout.png` against real IRSA (returns a star-field PNG)
+- [ ] Check image orientation (north up?) against the sky map, and whether 0.1° (58 px) is too small
 - [ ] Check the Aladin Lite click payload (`e.ra`, `e.dec`) and `gotoObject` callback in the browser
 - [ ] One display scale per sequence: add `/api/scale` (or compute from the first frame) and pass
       vmin/vmax to every cutout
