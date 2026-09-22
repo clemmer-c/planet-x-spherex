@@ -1,0 +1,39 @@
+/* Layout only. Visual design comes later. */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 16px;
+}
+
+.app > header,
+.app > .status {
+  grid-column: 1 / -1;
+}
+
+.sky-viewer {
+  width: 100%;
+  height: 60vh;
+  min-height: 320px;
+}
+
+.frame-player img {
+  width: 100%;
+  image-rendering: pixelated;
+  background: #000;
+}
+
+@media (max-width: 800px) {
+  .app {
+    grid-template-columns: 1fr;
+  }
+}
