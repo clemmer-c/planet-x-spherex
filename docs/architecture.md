@@ -44,8 +44,11 @@ IRSA directly, which avoids CORS problems and lets us cache.
 It is a sky map built for astronomy: sky coordinates, projections, name lookup, catalog overlays. Building
 that on a general map library would take most of the hackathon.
 
-## Deployment (to decide later)
+## Deployment
 
-- Frontend: static files from `npm run build` on Vercel, Netlify, or GitHub Pages. Set `VITE_API_BASE`.
-- Backend: small container on Fly.io, Render, or a VM. Needs a writable disk for the cutout cache.
-  Set `CORS_ORIGINS` to the frontend URL.
+One Docker image (see `Dockerfile`): Node builds the frontend, then the Python stage runs FastAPI, which
+serves the API under `/api` and the built site at `/`. One address, no CORS setup. Hosted on Render's free
+plan via `render.yaml`; an UptimeRobot check every 5 minutes keeps it awake. Details in `docs/deploy.md`.
+
+Cutouts from IRSA are ~5.8 MB, 83% of it the PSF cube, which we don't use. The cache stores a slim copy
+(IMAGE, FLAGS, ZODI, ~0.5 MB) and is capped (`CACHE_MAX_MB`), evicting the least recently used files.

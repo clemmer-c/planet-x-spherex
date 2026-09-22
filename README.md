@@ -1,4 +1,4 @@
-# planet-x-spherex
+# SPHEREx Star Gazing (planet-x-spherex)
 
 A public web tool for browsing NASA SPHEREx sky images and seeing how the sky changes over time.
 Built for the 2026 NASA Space Apps Challenge, "Planet X and SPHEREx".
@@ -58,6 +58,11 @@ npm run dev
 ```
 
 Then open http://localhost:5173.
+
+## Deploying
+
+The site runs as one Docker service on Render's free plan (`Dockerfile`, `render.yaml`). Step-by-step setup,
+including keeping it awake: [docs/deploy.md](docs/deploy.md).
 
 ## Tests
 

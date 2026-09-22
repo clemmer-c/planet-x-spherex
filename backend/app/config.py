@@ -16,6 +16,9 @@ class Settings:
     default_cutout_size_deg: float = float(os.getenv("DEFAULT_CUTOUT_SIZE_DEG", "0.25"))
     max_cutout_size_deg: float = float(os.getenv("MAX_CUTOUT_SIZE_DEG", "0.5"))
     cache_dir: str = os.getenv("CACHE_DIR", ".cache")
+    cache_max_mb: int = int(os.getenv("CACHE_MAX_MB", "500"))
+    # Built frontend to serve at "/" (the Docker image puts it here). Ignored if the folder is missing.
+    static_dir: str = os.getenv("STATIC_DIR", "../frontend/dist")
     http_timeout_s: float = float(os.getenv("HTTP_TIMEOUT_S", "60"))
     # MOST works out an orbit and checks every SPHEREx exposure: 5-25 s is normal.
     most_timeout_s: float = float(os.getenv("MOST_TIMEOUT_S", "180"))

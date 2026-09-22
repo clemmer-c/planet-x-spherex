@@ -54,4 +54,6 @@ show a pick list.
 
 - [ ] Band composites (three bands mapped to red, green, blue)
 - [ ] All-sky coverage map as a landing view
-- [ ] Deploy (see docs/architecture.md)
+- [x] Deployment setup: one Docker image (frontend + API) on Render free, `render.yaml` Blueprint,
+      UptimeRobot keep-awake; tested locally with a 512 MB limit (peak 165 MB). See docs/deploy.md
+- [ ] First live deploy and a check of every feature on the live address

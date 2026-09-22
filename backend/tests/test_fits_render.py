@@ -174,6 +174,53 @@ class CacheTest(unittest.TestCase):
             cache.set("k", b"abc")
             self.assertEqual(cache.get("k"), b"abc")
 
+    def test_size_cap_evicts_least_recently_used(self):
+        import os
+        import time
+
+        with tempfile.TemporaryDirectory() as d:
+            cache = DiskCache(d, max_bytes=1000)
+            for i, key in enumerate(["a", "b", "c"]):
+                cache.set(key, b"x" * 300)
+                past = time.time() - 100 + i  # a oldest, c newest
+                os.utime(cache._path(key), (past, past))
+            cache.get("a")  # using "a" makes it the most recent
+            cache.set("d", b"x" * 300)  # 1200 > 1000: evict down to <= 900
+            self.assertIsNotNone(cache.get("a"))
+            self.assertIsNone(cache.get("b"))
+            self.assertLessEqual(cache.size_bytes, 900)
+
+    def test_size_survives_restart(self):
+        with tempfile.TemporaryDirectory() as d:
+            DiskCache(d).set("k", b"x" * 50)
+            self.assertEqual(DiskCache(d).size_bytes, 50)
+
+
+class SlimTest(unittest.TestCase):
+    def test_keeps_only_used_extensions(self):
+        from astropy.io import fits
+
+        from app.services.fits_render import read_spherex_image, slim_cutout
+
+        img = np.arange(16, dtype=np.float32).reshape(4, 4)
+        hdul = fits.HDUList(
+            [
+                fits.PrimaryHDU(),
+                fits.ImageHDU(img, name="IMAGE"),
+                fits.ImageHDU(np.zeros((4, 4), np.int32), name="FLAGS"),
+                fits.ImageHDU(np.ones((4, 4), np.float32), name="ZODI"),
+                fits.ImageHDU(np.zeros((121, 11, 11), np.float32), name="PSF"),
+            ]
+        )
+        buf = io.BytesIO()
+        hdul.writeto(buf)
+        slim = slim_cutout(buf.getvalue())
+        with fits.open(io.BytesIO(slim)) as out:
+            self.assertEqual([h.name for h in out], ["PRIMARY", "IMAGE", "FLAGS", "ZODI"])
+        a, _ = read_spherex_image(buf.getvalue())
+        b, _ = read_spherex_image(slim)
+        self.assertTrue(np.array_equal(a, b))
+
 
 if __name__ == "__main__":
     unittest.main()

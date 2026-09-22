@@ -15,6 +15,28 @@ from PIL import Image
 STRETCHES = ("linear", "asinh", "log")
 
 
+KEEP_EXTENSIONS = ("IMAGE", "FLAGS", "ZODI")
+
+
+def slim_cutout(fits_bytes: bytes) -> bytes:
+    """Keep only the extensions we display from (IMAGE, FLAGS, ZODI), for caching.
+
+    An IRSA cutout is ~5.8 MB, and 83% of that is the PSF cube, which we never use. The slim
+    copy is ~0.5 MB with the IMAGE header (and its sky coordinates) unchanged.
+    """
+    from astropy.io import fits
+
+    with fits.open(io.BytesIO(fits_bytes)) as hdul:
+        keep = [fits.PrimaryHDU(header=hdul[0].header)]
+        for name in KEEP_EXTENSIONS:
+            if name in hdul:
+                hdu = hdul[name]
+                keep.append(fits.ImageHDU(data=hdu.data, header=hdu.header, name=name))
+        out = io.BytesIO()
+        fits.HDUList(keep).writeto(out)
+    return out.getvalue()
+
+
 def read_spherex_image(fits_bytes: bytes, subtract_zodi: bool = True, fix_defects: bool = True):
     """Return (image array, astropy Header) from a SPHEREx spectral image or cutout."""
     from astropy.io import fits  # heavy import, only needed here

@@ -18,6 +18,7 @@ from app.services.fits_render import (
     auto_limits,
     read_spherex_image,
     reproject_north_up,
+    slim_cutout,
     stretch_to_uint8,
     to_png,
 )
@@ -52,6 +53,10 @@ async def _load_cutout(
         except httpx.HTTPError as exc:
             raise HTTPException(502, f"IRSA cutout failed: {exc}") from exc
         fits_bytes = resp.content
+        try:
+            fits_bytes = await asyncio.to_thread(slim_cutout, fits_bytes)  # 5.8 MB -> ~0.5 MB
+        except (OSError, ValueError, TypeError) as exc:
+            raise HTTPException(502, f"Could not read the cutout FITS file: {exc}") from exc
         cache.set(cutout_url, fits_bytes)
 
     def prepare():

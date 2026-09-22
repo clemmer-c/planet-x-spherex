@@ -1,0 +1,16 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# In Render: New -> Blueprint -> pick this repo -> Apply. Every push to main redeploys.
+services:
+  - type: web
+    name: spherex-star-gazing
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Cached SPHEREx cutouts (~0.5 MB each). The free plan's disk is wiped when the service
+      # restarts, so this is only a speed-up, never needed for correctness.
+      - key: CACHE_MAX_MB
+        value: "400"
