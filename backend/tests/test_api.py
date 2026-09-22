@@ -1,23 +1,72 @@
-"""Endpoint checks that need no network. Skipped if FastAPI is not installed."""
+"""Endpoint checks with IRSA replaced by saved responses. Skipped if FastAPI is not installed."""
 
+import tempfile
 import unittest
+from pathlib import Path
 
 try:
     from fastapi.testclient import TestClient
 
     from app.main import app
+    from app.services.cache import DiskCache
 except ImportError:  # pragma: no cover
     app = None
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+class FakeResponse:
+    def __init__(self, status_code: int, text: str):
+        self.status_code = status_code
+        self.text = text
+        self.content = text.encode()
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise AssertionError("not expected in these tests")
+
+
+class FakeIrsa:
+    """Answers MOST requests from fixtures and records what was asked."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def get(self, url, params=None, timeout=None):
+        self.calls.append(url)
+        if "obj_naifid=20000001" in url:
+            return FakeResponse(200, (FIX / "most_ceres_naif20000001.txt").read_text())
+        if "obj_name=Ceres" in url:
+            return FakeResponse(400, (FIX / "most_error_ambiguous.txt").read_text())
+        if "obj_name=3I" in url:
+            return FakeResponse(200, (FIX / "most_3i_atlas.txt").read_text())
+        if "obj_name=Io" in url:
+            return FakeResponse(
+                400,
+                "Object Name Error:\n\nIo, Object Type=Satellite, NAIF ID=501, Designation=NO_VALUE\n"
+                "85 Io, Object Type=Asteroid, NAIF ID=20000085, Designation=A865 SA\n",
+            )
+        return FakeResponse(400, (FIX / "most_error_notfound.txt").read_text())
+
+    async def aclose(self):
+        pass
 
 
 @unittest.skipIf(app is None, "fastapi not installed")
 class ApiTest(unittest.TestCase):
     def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
         self.client = TestClient(app)
-        self.client.__enter__()  # run lifespan (http client + cache)
+        self.client.__enter__()  # run lifespan
+        self.real_http = app.state.http
+        self.irsa = FakeIrsa()
+        app.state.http = self.irsa
+        app.state.cache = DiskCache(self.tmp.name)
 
     def tearDown(self):
+        app.state.http = self.real_http
         self.client.__exit__(None, None, None)
+        self.tmp.cleanup()
 
     def test_health(self):
         self.assertEqual(self.client.get("/api/health").json(), {"status": "ok"})
@@ -27,18 +76,49 @@ class ApiTest(unittest.TestCase):
         bad_group = {"ra": 10, "dec": 0, "group": "week"}
         self.assertEqual(self.client.get("/api/frames", params=bad_group).status_code, 422)
 
+    def test_cutout_blocks_foreign_urls(self):
+        r = self.client.get("/api/cutout.png", params={"url": "https://example.com/a.fits", "ra": 1, "dec": 1})
+        self.assertEqual(r.status_code, 400)
+
     def test_scale_blocks_foreign_urls(self):
         r = self.client.get("/api/scale", params={"url": "https://example.com/a.fits", "ra": 1, "dec": 1})
         self.assertEqual(r.status_code, 400)
 
-    def test_cutout_blocks_foreign_urls(self):
-        r = self.client.get(
-            "/api/cutout.png", params={"url": "https://example.com/a.fits", "ra": 1, "dec": 1}
-        )
-        self.assertEqual(r.status_code, 400)
+    def test_object_by_name(self):
+        r = self.client.get("/api/objects/frames", params={"name": "3I", "group": "all"})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertEqual(body["object"]["name"], "ATLAS (C/2025 N1)")
+        self.assertEqual(body["count"], 24)
+        self.assertIsNotNone(body["frames"][0]["object_ra"])
 
-    def test_objects_not_built_yet(self):
-        self.assertEqual(self.client.get("/api/objects/Ceres/frames").status_code, 501)
+    def test_object_grouping_and_band(self):
+        body = self.client.get("/api/objects/frames", params={"name": "3I", "band": 3, "group": "period"}).json()
+        self.assertTrue(all(f["detector"] == 3 for f in body["frames"]))
+        self.assertLessEqual(body["count"], body["total_frames"])
+
+    def test_single_candidate_is_retried_automatically(self):
+        r = self.client.get("/api/objects/frames", params={"name": "Ceres"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["object"]["naif_id"], 20000001)
+        self.assertEqual(r.json()["object"]["name"], "1 Ceres (A801 AA)")
+
+    def test_ambiguous_name_returns_matches(self):
+        r = self.client.get("/api/objects/frames", params={"name": "Io"})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual([m["naif_id"] for m in r.json()["matches"]], [501, 20000085])
+
+    def test_unknown_name(self):
+        r = self.client.get("/api/objects/frames", params={"name": "Zzqxplanetnotreal"})
+        self.assertEqual(r.status_code, 404)
+
+    def test_needs_name_or_id(self):
+        self.assertEqual(self.client.get("/api/objects/frames").status_code, 400)
+
+    def test_results_are_cached(self):
+        self.client.get("/api/objects/frames", params={"name": "3I"})
+        self.client.get("/api/objects/frames", params={"name": "3I", "band": 2})
+        self.assertEqual(len(self.irsa.calls), 1)
 
 
 if __name__ == "__main__":

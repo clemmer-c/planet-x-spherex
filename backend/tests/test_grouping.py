@@ -36,6 +36,15 @@ class GroupingTest(unittest.TestCase):
         self.assertEqual(len(out), 2)
         self.assertEqual([f["group_size"] for f in out], [2, 2])
 
+    def test_moving_object_uses_its_own_offset(self):
+        # Moving-object frames carry offset_deg (object to image center); no fixed target is given.
+        frames = [
+            {**frame("a", 1.0, "P1"), "offset_deg": 1.5},
+            {**frame("b", 1.1, "P1"), "offset_deg": 0.2},
+        ]
+        out = group_frames(frames, None, None, "period")
+        self.assertEqual([f["obs_id"] for f in out], ["b"])
+
     def test_all_and_bad_mode(self):
         frames = [frame("a", 0, "P1"), frame("b", 1, "P1")]
         self.assertEqual(len(group_frames(frames, 0, 0, "all")), 2)

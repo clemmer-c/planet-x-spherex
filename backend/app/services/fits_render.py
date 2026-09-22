@@ -15,7 +15,7 @@ from PIL import Image
 STRETCHES = ("linear", "asinh", "log")
 
 
-def read_spherex_image(fits_bytes: bytes, subtract_zodi: bool = True):
+def read_spherex_image(fits_bytes: bytes, subtract_zodi: bool = True, fix_defects: bool = True):
     """Return (image array, astropy Header) from a SPHEREx spectral image or cutout."""
     from astropy.io import fits  # heavy import, only needed here
 
@@ -23,8 +23,51 @@ def read_spherex_image(fits_bytes: bytes, subtract_zodi: bool = True):
         data = np.asarray(hdul["IMAGE"].data, dtype=float)
         if subtract_zodi and "ZODI" in hdul:
             data = data - np.asarray(hdul["ZODI"].data, dtype=float)
+        if fix_defects and "FLAGS" in hdul:
+            mask = defect_mask(np.asarray(hdul["FLAGS"].data), hdul["FLAGS"].header)
+            data = fill_from_neighbors(data, mask)
         header = hdul["IMAGE"].header.copy()
     return data, header
+
+
+# Flag bits (FLAGS extension) for detector defects that never hold real sky signal. Bit numbers
+# come from the FLAGS header (MP_* keywords); these defaults match QR2 in September 2026.
+#
+# We deliberately do NOT use TRANSIENT, OVERFLOW, SUR_ERROR, OUTLIER or PERSIST: checked against
+# real frames, they are also set on bright and moving objects (Ceres, Pluto, 3I/ATLAS), so masking
+# them would erase the very things this site is for. Cosmic-ray hits can't be told apart from real
+# stars in a single frame either: SPHEREx's pixels are so large that a star centered on a pixel is
+# 5-8x brighter than its neighbours, just like a cosmic ray. Those stay; the UI explains them.
+DEFECT_FLAGS = {"MP_PHANTOM": 4, "MP_NONFUNC": 6, "MP_MISSING_DATA": 9, "MP_HOT": 10, "MP_COLD": 11}
+
+
+def defect_mask(flags: np.ndarray, header=None) -> np.ndarray:
+    bits = 0
+    for key, default in DEFECT_FLAGS.items():
+        bit = header.get(key, default) if header is not None else default
+        bits |= 1 << int(bit)
+    return (np.asarray(flags).astype(np.int64) & bits) != 0
+
+
+def fill_from_neighbors(data: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Replace masked pixels with the median of their unmasked 3x3 neighbours (NaN if none)."""
+    if not mask.any():
+        return data
+    from numpy.lib.stride_tricks import sliding_window_view
+
+    work = np.where(mask, np.nan, data)
+    windows = sliding_window_view(np.pad(work, 1, constant_values=np.nan), (3, 3))
+    ys, xs = np.nonzero(mask)
+    patch = windows[ys, xs].reshape(len(ys), 9)
+    with np.errstate(all="ignore"):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # all-NaN neighbourhoods
+            fill = np.nanmedian(patch, axis=1)
+    out = work.copy()
+    out[ys, xs] = fill
+    return out
 
 
 SPHEREX_PIXEL_SCALE_ARCSEC = 6.15

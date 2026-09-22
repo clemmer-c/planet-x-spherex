@@ -36,6 +36,29 @@ QR3 started September 2026; check whether it has its own collection name before 
 - SIA's BAND filter matches any wavelength overlap, so neighbouring detectors come back too;
   we filter by the detector number in the filename.
 
+## Moving objects (MOST)
+
+- `https://irsa.ipac.caltech.edu/cgi-bin/MOST/nph-most?catalog=spherex&input_type=name_input&obj_name=...&output_mode=Brief`
+  (or `input_type=naifid_input&obj_naifid=...`). Returns an IPAC table: one row per image and detector, with
+  `ra_obj`/`dec_obj` (predicted position), `dist_ctr` (degrees from image center), `sun_dist`, `geo_dist`,
+  `phase`, `vmag` (99 = unknown, e.g. planets), `uri` (image path under irsa.ipac.caltech.edu).
+- Errors come back as HTTP 400 text ("Object Name Error"), listing matches for ambiguous names.
+- Positions agree with JPL Horizons to under 5 arcsec. Queries take 5-25 s.
+- Example coverage (band 3): 3I/ATLAS 59 images (Aug 2025, Dec 2025, Mar 2026); Ceres 38; Pluto 32;
+  Neptune 52; Eros 113. Comet Lemmon (C/2025 A6) is covered but too faint by then to see.
+
+## Flags
+
+FLAGS bit numbers are in the FLAGS header (`MP_*` keywords): 0 transient, 1 overflow, 2 SUR error, 4 phantom,
+6 nonfunctional, 9 missing data, 10 hot, 11 cold, 17 persistence, 19 outlier, 21 known source.
+Bits 0, 1, 2 and 19 are also set on real bright or moving objects (checked on Ceres, Pluto, 3I/ATLAS), so only
+4, 6, 9, 10, 11 are safe to mask. 61% of isolated single-pixel spikes carry no flag at all.
+
+## IRSA reliability
+
+The cutout service sometimes answers "503 Server busy, retry later", more often under parallel requests.
+Retrying after a second or two works.
+
 ## Credit (required)
 
 "This publication makes use of data products from the Spectro-Photometer for the History of the Universe,

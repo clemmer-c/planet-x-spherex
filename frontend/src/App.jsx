@@ -1,8 +1,8 @@
 import { useState } from "react";
 import SkyViewer from "./components/SkyViewer.jsx";
 import SearchBar from "./components/SearchBar.jsx";
-import FramePlayer from "./components/FramePlayer.jsx";
-import useFrames from "./hooks/useFrames.js";
+import SpotExplorer from "./components/SpotExplorer.jsx";
+import ObjectExplorer from "./components/ObjectExplorer.jsx";
 import { formatRaDec } from "./lib/coords.js";
 
 const BANDS = [
@@ -21,17 +21,30 @@ const GROUPS = [
 ];
 
 export default function App() {
+  const [mode, setMode] = useState("spot"); // "spot" | "object"
   const [aladin, setAladin] = useState(null);
   const [target, setTarget] = useState(null);
   const [band, setBand] = useState(3);
   const [group, setGroup] = useState("period");
-  const { frames, totalFrames, loading, error } = useFrames(target, band, group);
+  const [skyOverlay, setSkyOverlay] = useState(null);
+
+  function changeMode(next) {
+    setMode(next);
+  }
 
   return (
     <main className="app">
       <header>
         <h1>planet-x-spherex</h1>
-        <SearchBar aladin={aladin} onTarget={setTarget} />
+        <div className="mode-switch" role="tablist" aria-label="What to look at">
+          <button type="button" role="tab" aria-selected={mode === "spot"} onClick={() => changeMode("spot")}>
+            Spot on the sky
+          </button>
+          <button type="button" role="tab" aria-selected={mode === "object"} onClick={() => changeMode("object")}>
+            Comet or asteroid
+          </button>
+        </div>
+        {mode === "spot" && <SearchBar aladin={aladin} onTarget={setTarget} />}
         <label>
           Band{" "}
           <select value={band} onChange={(e) => setBand(Number(e.target.value))}>
@@ -54,21 +67,25 @@ export default function App() {
         </label>
       </header>
 
-      <SkyViewer target={target} onPick={setTarget} onReady={setAladin} />
+      <SkyViewer
+        target={mode === "spot" ? target : null}
+        onPick={mode === "spot" ? setTarget : undefined}
+        onReady={setAladin}
+        overlay={mode === "object" ? skyOverlay : null}
+      />
 
+      {/* Both stay mounted so switching modes doesn't lose your place. */}
       <div>
-        {!target && <p>Search for an object or click the sky map to pick a spot.</p>}
-        {target && !loading && !error && frames.length === 0 && (
-          <p>SPHEREx hasn't released any images of this spot in this band yet.</p>
-        )}
-        {target && frames.length > 0 && <FramePlayer frames={frames} target={target} />}
+        <div hidden={mode !== "spot"}>
+          <SpotExplorer target={target} band={band} group={group} />
+        </div>
+        <div hidden={mode !== "object"}>
+          <ObjectExplorer band={band} setBand={setBand} group={group} onSkyChange={setSkyOverlay} />
+        </div>
       </div>
 
       <p className="status" aria-live="polite">
-        {target && formatRaDec(target)}
-        {loading && " · Searching SPHEREx images..."}
-        {error && ` · ${error}`}
-        {target && !loading && !error && ` · showing ${frames.length} of ${totalFrames} images`}
+        {mode === "spot" && target && formatRaDec(target)}
       </p>
     </main>
   );

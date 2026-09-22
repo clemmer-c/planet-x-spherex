@@ -19,7 +19,19 @@ FramePlayer ◄── frame list
                                         services/fits_render.py
                                         (subtract ZODI, stretch, PNG)
    ◄── PNG ─────────────────────────────
+
+"Comet or asteroid" mode
+ObjectSearch ── GET /api/objects/frames ► routers/objects.py
+  (name, or NAIF ID                     services/most.py ──────────────────► MOST (catalog=spherex)
+   from the pick list)                  parses IPAC table ◄─────────────────  images + predicted positions
+                                        (cached a day)                        (via JPL Horizons orbits)
+ObjectExplorer
+  follow view: cutout centered on the object in each frame
+  fixed view:  cutout centered on one spot; lib/tracking.js picks the frames where the object stays in
+               the field and projects its position to draw the ring
 ```
+
+All IRSA requests go through `app/irsa.py` (max 6 at once, retries on 503 "Server busy").
 
 ## Why a backend at all
 

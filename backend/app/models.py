@@ -19,6 +19,15 @@ class Frame(BaseModel):
     center_dec: float | None = None
     group_size: int = 1  # how many frames this one stands for after grouping
 
+    # Only for moving objects (from MOST): where the object was in this image, and its circumstances.
+    object_ra: float | None = None
+    object_dec: float | None = None
+    offset_deg: float | None = None  # object's distance from the image center
+    sun_distance_au: float | None = None
+    earth_distance_au: float | None = None
+    phase_angle_deg: float | None = None  # Sun-object-Earth angle
+    predicted_vmag: float | None = None  # predicted visible-light brightness (lower = brighter)
+
 
 class FrameList(BaseModel):
     ra: float
@@ -29,6 +38,28 @@ class FrameList(BaseModel):
     total_frames: int  # before grouping
     count: int  # after grouping
     frames: list[Frame]  # sorted oldest first
+
+
+class ObjectInfo(BaseModel):
+    name: str | None  # as JPL Horizons names it, e.g. "1 Ceres (A801 AA)"
+    query: str  # what was searched for
+    naif_id: int | None = None
+
+
+class ObjectTrack(BaseModel):
+    object: ObjectInfo
+    band: int | None
+    group: str
+    total_frames: int  # in this band, before grouping
+    count: int
+    frames: list[Frame]  # oldest first; each has object_ra/object_dec
+
+
+class ObjectMatch(BaseModel):
+    name: str
+    type: str
+    naif_id: int
+    designation: str | None = None
 
 
 class Scale(BaseModel):

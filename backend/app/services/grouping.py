@@ -38,13 +38,17 @@ def _pass_labels(frames: list[dict]) -> list[int]:
     return labels
 
 
-def _offset(frame: dict, ra: float, dec: float) -> float:
-    if frame.get("center_ra") is None or frame.get("center_dec") is None:
+def _offset(frame: dict, ra: float | None, dec: float | None) -> float:
+    """How far the target is from the image center. Moving-object frames carry their own
+    offset_deg (the object moves, so there is no single target position)."""
+    if frame.get("offset_deg") is not None:
+        return frame["offset_deg"]
+    if ra is None or dec is None or frame.get("center_ra") is None or frame.get("center_dec") is None:
         return math.inf
     return angular_distance_deg(ra, dec, frame["center_ra"], frame["center_dec"])
 
 
-def group_frames(frames: list[dict], ra: float, dec: float, mode: str = "period") -> list[dict]:
+def group_frames(frames: list[dict], ra: float | None, dec: float | None, mode: str = "period") -> list[dict]:
     """Return one frame per group, oldest first, each with group_size = frames it stands for.
 
     `frames` must already be sorted oldest first (parse_sia_csv does this).

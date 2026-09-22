@@ -20,15 +20,31 @@ cutouts 0.25° wide; band 3 selected on first load.
 - [x] Defaults: 0.25° cutouts, band 3
 - [x] Loading and error states; frames IRSA can't cut out (target just off the image) are skipped
 - [x] Browser check in headless Chromium: coordinate search, name lookup (M42), map click, grouping toggle
-- [ ] Hide single-pixel hits (cosmic rays, bad pixels) using the FLAGS extension; they show up as
-      isolated dots that differ from frame to frame and could be mistaken for moving objects
+- [x] Detector defects (dead/hot/cold/phantom pixels, missing data) patched using the FLAGS extension.
+      Cosmic rays are deliberately left in: their flags are also set on real bright and moving objects,
+      and single frames can't separate them from real stars. The UI explains how to tell them apart.
+- [x] Retries for IRSA's intermittent "503 Server busy" and a cap on concurrent requests
 - [ ] Visual design pass (to discuss with the team)
 
 ## Milestone 2: track a named object
 
-- [ ] `/api/objects/{name}/frames` using MOST (`catalog=spherex`); parse the "Brief" output
-- [ ] Center each cutout on the object's predicted position for that frame
-- [ ] Demo with comet 3I/ATLAS
+Team decisions (2026-09-22): view toggles between "follow the object" (default) and "fixed patch of sky";
+separate "Spot on the sky" / "Comet or asteroid" modes; featured objects chosen by Claude; ambiguous names
+show a pick list.
+
+- [x] `/api/objects/frames` using MOST (`catalog=spherex`): parse the IPAC table, band filter, grouping,
+      one-day cache, 404 for unknown names, 409 with `matches` for ambiguous ones (auto-retry when only one
+      real candidate, e.g. "Ceres")
+- [x] Checked MOST positions against JPL Horizons: within 5 arcsec (< 1 pixel)
+- [x] Follow view: each cutout centered on the object's predicted position, ring at the center
+- [x] Fixed view: frames where the object stays in one patch of sky, ring placed by projecting its position;
+      "moved N pixels in T" readout
+- [x] Object path and current position drawn on the sky map
+- [x] Per-frame facts: distance from Sun and Earth, light travel time, predicted brightness
+- [x] Featured objects, each checked on real frames: 3I/ATLAS (Dec 14 2025, coma and tail visible),
+      Pluto (the "Planet X" story), Neptune (found by prediction), Ceres, Eros
+- [x] Browser check of every featured object, the pick list, unknown names, and mode switching
+- [x] "Center the view here" button in the fixed view, to follow the object to a new patch of sky
 
 ## Stretch
 

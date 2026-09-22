@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
+from app.irsa import make_semaphore
 from app.routers import cutouts, frames, objects
 from app.services.cache import DiskCache
 
@@ -20,6 +21,7 @@ async def lifespan(app: FastAPI):
         headers={"User-Agent": "planet-x-spherex (NASA Space Apps 2026)"},
     )
     app.state.cache = DiskCache(settings.cache_dir)
+    app.state.irsa_limit = make_semaphore()
     yield
     await app.state.http.aclose()
 

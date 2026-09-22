@@ -20,6 +20,23 @@ export function fetchFrames({ ra, dec, radius = 0.01, band, group = "period" }, 
   // -> { ra, dec, radius_deg, band, group, total_frames, count, frames: [...] }
 }
 
+// SPHEREx images of a comet, asteroid or planet. query = { name } or { naif_id }.
+// Resolves to { object, frames, ... }. If the name matches several objects, rejects with an
+// error whose `matches` lists them ({ name, type, naif_id, designation }).
+export async function fetchObjectTrack(query, { band, group = "period" }, { signal } = {}) {
+  const params = new URLSearchParams({ group });
+  if (query.naif_id != null) params.set("naif_id", query.naif_id);
+  else params.set("name", query.name);
+  if (band) params.set("band", band);
+  const res = await fetch(`${API_BASE}/api/objects/frames?${params}`, { signal });
+  if (res.ok) return res.json();
+  const body = await res.json().catch(() => ({}));
+  const err = new Error(typeof body.detail === "string" ? body.detail : `Search failed (${res.status})`);
+  err.matches = body.matches || null;
+  err.status = res.status;
+  throw err;
+}
+
 // One brightness scale for a whole sequence, measured on a reference frame.
 export function fetchScale(frame, { ra, dec, size }, { signal } = {}) {
   const params = new URLSearchParams({ url: frame.access_url, ra, dec });

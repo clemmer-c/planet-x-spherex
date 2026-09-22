@@ -3,9 +3,13 @@
 A public web tool for browsing NASA SPHEREx sky images and seeing how the sky changes over time.
 Built for the 2026 NASA Space Apps Challenge, "Planet X and SPHEREx".
 
-Pick a spot on the sky (click it, type coordinates, or type an object name). The site finds every
-SPHEREx image that covers that spot and plays them in time order, like an astronomer's blink comparator.
-Anything that moves or changes brightness between images stands out.
+Two ways to explore:
+
+- **Spot on the sky**: click the map, type coordinates, or type a star/galaxy name. The site finds every
+  SPHEREx image of that spot and plays them in time order, like an astronomer's blink comparator.
+  Anything that moves or changes brightness stands out.
+- **Comet or asteroid**: type a solar-system object (or pick a featured one: 3I/ATLAS, Pluto, Neptune,
+  Ceres, Eros). Follow it across a year of SPHEREx images, or hold one patch of sky still and watch it move.
 
 ## Repo layout
 
@@ -16,15 +20,17 @@ planet-x-spherex/
 │   │   ├── main.py       app setup, CORS, routers
 │   │   ├── config.py     settings read from environment variables
 │   │   ├── models.py     response shapes (Frame, FrameList)
-│   │   ├── routers/      HTTP endpoints: /api/frames, /api/cutout.png, /api/objects
-│   │   └── services/     pure logic: SIA queries, cutout URLs, FITS rendering, MOST, cache
+│   │   ├── routers/      HTTP endpoints: /api/frames, /api/cutout.png, /api/scale, /api/objects/frames
+│   │   ├── irsa.py       all IRSA requests: concurrency cap and retries
+│   │   └── services/     pure logic: SIA, MOST, grouping, cutout URLs, FITS rendering, cache
 │   └── tests/
 ├── frontend/         React + Vite. Sky viewer (Aladin Lite), search, time slider, frame player
 │   └── src/
 │       ├── api/          calls to our backend
-│       ├── components/   SkyViewer, SearchBar, TimeSlider, FramePlayer
-│       ├── hooks/        useFrames (loading state for a search)
-│       └── lib/          coordinate parsing and other helpers
+│       ├── components/   SkyViewer, FramePlayer, SpotExplorer, ObjectExplorer, searches
+│       ├── data/         featured objects
+│       ├── hooks/        useFrames, useObjectTrack
+│       └── lib/          coordinate parsing, sky geometry for tracking
 ├── docs/             architecture, data-source notes, roadmap
 └── .github/workflows CI: backend tests, frontend tests and build
 ```

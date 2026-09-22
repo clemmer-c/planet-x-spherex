@@ -4,6 +4,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.config import settings
+from app.irsa import irsa_get
 from app.models import Frame, FrameList
 from app.services.grouping import GROUP_MODES, group_frames
 from app.services.sia import build_sia_params, parse_sia_csv
@@ -27,9 +28,8 @@ async def list_frames(
     params = build_sia_params(
         ra, dec, radius, settings.sia_collection, band=band, max_records=settings.sia_max_records
     )
-    client: httpx.AsyncClient = request.app.state.http
     try:
-        resp = await client.get(settings.sia_endpoint, params=params)
+        resp = await irsa_get(request, settings.sia_endpoint, params=params)
         resp.raise_for_status()
     except httpx.HTTPError as exc:
         raise HTTPException(502, f"IRSA image search failed: {exc}") from exc

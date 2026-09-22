@@ -22,12 +22,14 @@ Interactive API docs: http://localhost:8000/docs
 | `GET /api/frames?ra=&dec=&radius=&band=&group=` | SPHEREx images covering a spot, oldest first (IRSA SIA v2). `group` = `period` (default, one per planning period), `pass` (one per sky pass) or `all` | done, tested on live IRSA |
 | `GET /api/scale?url=&ra=&dec=&size=` | Brightness limits (`vmin`, `vmax`) measured on one frame, to reuse for the whole sequence | done |
 | `GET /api/cutout.png?url=&ra=&dec=&size=&stretch=&vmin=&vmax=&subtract_zodi=&north_up=` | PNG cutout of one image, north up. 404 if the image doesn't actually cover the target | done, tested on live IRSA |
-| `GET /api/objects/{name}/frames` | Images of a named comet/asteroid (IRSA MOST) | milestone 2, returns 501 |
+| `GET /api/objects/frames?name=\|naif_id=&band=&group=` | SPHEREx images of a comet, asteroid or planet (IRSA MOST), each with the object's predicted position, distance from Sun and Earth, and predicted brightness. 409 with `matches` when a name is ambiguous, 404 when unknown | done, tested on live IRSA |
 
 ## Code layout
 
 - `app/services/` is pure logic (no FastAPI, no network), so it is quick to test.
 - `app/routers/` holds the HTTP endpoints; they call IRSA and then the services.
+- `app/irsa.py`: every IRSA request goes through `irsa_get`, which caps concurrent requests (6) and retries
+  IRSA's occasional "503 Server busy, retry later" with backoff.
 - The cutout endpoint only accepts `https://irsa.ipac.caltech.edu/ibe/data/spherex/...` image URLs,
   so the server can't be used to fetch arbitrary addresses.
 
@@ -44,3 +46,17 @@ Interactive API docs: http://localhost:8000/docs
   We ask IRSA for a cutout 1.45x wider than requested so the rotated corners are filled.
 - SIA sometimes lists an image whose pixels just miss the target. IRSA then answers the cutout request
   with 422 "Arrays do not overlap"; we return 404 and the frontend skips that frame.
+- Pixels flagged as detector defects (dead, hot, cold, phantom, missing data) are replaced by the median of
+  their neighbours. Cosmic rays are *not* removed: their flags are also set on real bright and moving objects,
+  and SPHEREx's large pixels make real stars look just as sharp as cosmic rays (details in
+  `app/services/fits_render.py`). The UI explains how to tell them apart instead.
+
+## Moving objects (MOST)
+
+- MOST asks JPL Horizons for the orbit and returns every SPHEREx image covering the object, all six detectors.
+  Its predicted positions agree with JPL Horizons to within 5 arcseconds (less than one pixel), checked for
+  3I/ATLAS and Ceres.
+- A first search takes 5-25 seconds; results are cached on disk for a day (`MOST_CACHE_S`).
+- Names: "3I" or "C/2025 N1" work, "3I/ATLAS" doesn't. "Ceres" is ambiguous in Horizons but has only one real
+  candidate, so we retry with its ID automatically. "Pluto" returns a pick list (planet, asteroid-catalog entry,
+  barycenter).

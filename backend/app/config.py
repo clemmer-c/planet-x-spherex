@@ -17,6 +17,10 @@ class Settings:
     max_cutout_size_deg: float = float(os.getenv("MAX_CUTOUT_SIZE_DEG", "0.5"))
     cache_dir: str = os.getenv("CACHE_DIR", ".cache")
     http_timeout_s: float = float(os.getenv("HTTP_TIMEOUT_S", "60"))
+    # MOST works out an orbit and checks every SPHEREx exposure: 5-25 s is normal.
+    most_timeout_s: float = float(os.getenv("MOST_TIMEOUT_S", "180"))
+    # New SPHEREx data arrives weekly, so a day-old list of an object's images is fine to reuse.
+    most_cache_s: float = float(os.getenv("MOST_CACHE_S", "86400"))
     cors_origins: list[str] = field(default_factory=lambda: _list("CORS_ORIGINS", "http://localhost:5173"))
 
     @property

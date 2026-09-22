@@ -10,6 +10,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from app.config import settings
+from app.irsa import irsa_get
 from app.models import Scale
 from app.services.cutout import CutoutError, build_cutout_url
 from app.services.fits_render import (
@@ -41,9 +42,8 @@ async def _load_cutout(
     cache = request.app.state.cache
     fits_bytes = cache.get(cutout_url)
     if fits_bytes is None:
-        client: httpx.AsyncClient = request.app.state.http
         try:
-            resp = await client.get(cutout_url)
+            resp = await irsa_get(request, cutout_url)
             if resp.status_code == 422:
                 # IRSA says "Arrays do not overlap": SIA listed this image, but the target is
                 # just off its pixels (SIA footprints are approximate). Not a server fault.

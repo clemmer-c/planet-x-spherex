@@ -47,6 +47,34 @@ class NorthUpTest(unittest.TestCase):
         self.assertTrue(np.isnan(out[0, 0]))
 
 
+class DefectTest(unittest.TestCase):
+    def test_mask_uses_only_defect_bits(self):
+        from app.services.fits_render import defect_mask
+
+        flags = np.array([[0, 1 << 6, 1 << 10], [1 << 0, 1 << 19, 1 << 21]])  # nonfunc, hot | transient, outlier, source
+        self.assertEqual(defect_mask(flags).tolist(), [[False, True, True], [False, False, False]])
+
+    def test_bit_numbers_come_from_header(self):
+        from app.services.fits_render import defect_mask
+
+        header = {"MP_HOT": 3}  # pretend a future release moved the hot-pixel bit
+        self.assertTrue(defect_mask(np.array([1 << 3]), header)[0])
+        self.assertFalse(defect_mask(np.array([1 << 10]), header)[0])
+
+    def test_fill_from_neighbors(self):
+        from app.services.fits_render import fill_from_neighbors
+
+        data = np.full((3, 3), 2.0)
+        data[1, 1] = 500.0  # hot pixel
+        mask = np.zeros((3, 3), bool)
+        mask[1, 1] = True
+        out = fill_from_neighbors(data, mask)
+        self.assertEqual(out[1, 1], 2.0)
+        self.assertEqual(data[1, 1], 500.0)  # input untouched
+        lonely = fill_from_neighbors(np.ones((1, 1)), np.ones((1, 1), bool))
+        self.assertTrue(np.isnan(lonely[0, 0]))
+
+
 class AutoLimitsTest(unittest.TestCase):
     def test_ignores_nan_and_orders_limits(self):
         data = np.arange(100, dtype=float).reshape(10, 10)
