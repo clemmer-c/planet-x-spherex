@@ -2,9 +2,11 @@
 
 GET /api/color.png     one colour composite of a spot, at a given date
 GET /api/color/scale   per-channel display limits, so a whole sequence keeps the same colours
+GET /api/color/info    for one colour frame: each band's date and the wavelength it saw
 """
 
 import asyncio
+from datetime import datetime
 from urllib.parse import urlencode
 
 import httpx
@@ -12,8 +14,8 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from app.config import settings
 from app.irsa import irsa_get
-from app.loader import load_cutout
-from app.models import ChannelScale, ColorScale
+from app.loader import cutout_wavelength, load_cutout
+from app.models import ChannelInfo, ChannelScale, ColorInfo, ColorScale
 from app.services.color import compose_rgb, parse_bands, parse_limits, pick_band_frames
 from app.services.fits_render import STRETCHES, auto_limits, to_png
 from app.services.sia import build_sia_params, parse_sia_csv
@@ -156,4 +158,56 @@ async def color_scale(
             )
             for i, band in enumerate(band_numbers)
         ]
+    )
+
+
+def _hours_between(times: list[str]) -> float | None:
+    parsed = []
+    for t in times:
+        try:
+            parsed.append(datetime.fromisoformat(t.replace("Z", "+00:00")))
+        except (AttributeError, ValueError):
+            continue
+    if len(parsed) < 2:
+        return None
+    return round((max(parsed) - min(parsed)).total_seconds() / 3600, 2)
+
+
+@router.get("/color/info", response_model=ColorInfo)
+async def color_info(
+    request: Request,
+    ra: float = Query(..., ge=0, lt=360),
+    dec: float = Query(..., ge=-90, le=90),
+    mjd: float = Query(..., description="Date of the frame, MJD (from a frame's mjd_start)"),
+    size: float | None = Query(None, gt=0),
+    bands: str | None = Query(None, description="Three bands, red first, e.g. 5,3,1"),
+):
+    """Which image each colour channel came from: its band, when it was taken and the exact
+    wavelength it saw here. The three are separate exposures, often a day or more apart."""
+    band_numbers = _parsed_bands(bands)
+    frames = await _frames_all_bands(request, ra, dec)
+    chosen = pick_band_frames(frames, mjd, band_numbers, max_gap_days=settings.color_max_gap_days, ra=ra, dec=dec)
+
+    async def one(frame):
+        if frame is None:
+            return None
+        try:
+            return await cutout_wavelength(request, frame["access_url"], ra, dec, size)
+        except HTTPException:
+            return None
+
+    measured = await asyncio.gather(*(one(f) for f in chosen))
+    channels = [
+        ChannelInfo(
+            band=band,
+            time_start=chosen[i]["time_start"] if chosen[i] else None,
+            available=chosen[i] is not None,
+            wavelength_um=round(measured[i][0], 4) if measured[i] else None,
+            bandwidth_um=round(measured[i][1], 4) if measured[i] else None,
+        )
+        for i, band in enumerate(band_numbers)
+    ]
+    return ColorInfo(
+        channels=channels,
+        span_hours=_hours_between([c.time_start for c in channels if c.available and c.time_start]),
     )

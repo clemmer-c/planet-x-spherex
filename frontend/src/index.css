@@ -416,6 +416,10 @@ a {
   gap: 6px;
 }
 
+.field-wide {
+  grid-column: 1 / -1;
+}
+
 .field-label {
   font-size: 11px;
   font-weight: 600;
@@ -913,6 +917,267 @@ select:focus-visible,
 
 .frame-error {
   color: var(--pale);
+}
+
+.frame-skeleton .search-progress {
+  width: min(360px, 100%);
+  text-align: left;
+}
+
+/* Smoothed display (opt-in). The data is unchanged; only the browser's resampling differs. */
+.frame-image.is-smooth img {
+  image-rendering: auto;
+}
+
+/* Scale bar, compass and pixel size over each frame */
+
+.frame-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font: 600 11px/1 var(--font-text);
+  color: var(--text);
+}
+
+.overlay-chip {
+  display: inline-block;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.62);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* Spans the full image width, so the bar's percentage width is a share of the whole image. */
+.overlay-scale {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.overlay-scale > * {
+  margin-left: 10px;
+}
+
+.overlay-scale-bar {
+  display: block;
+  height: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.7);
+  border-radius: 2px;
+  background: var(--pale);
+}
+
+.overlay-pixel {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+}
+
+@media (max-width: 640px) {
+  .overlay-pixel {
+    font-size: 10px;
+  }
+}
+
+.overlay-compass {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  overflow: visible;
+}
+
+.overlay-compass path {
+  fill: none;
+  stroke: var(--pale);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+}
+
+.overlay-compass text {
+  fill: var(--pale);
+  font: 700 10px var(--font-text);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.8);
+  stroke-width: 2.5px;
+}
+
+/* Progress for IRSA searches (components/SearchProgress.jsx) */
+
+.search-progress {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.search-progress-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(204, 229, 143, 0.12);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--emerald), var(--lime));
+  transition: width 250ms linear;
+}
+
+.search-progress-note {
+  min-height: 0;
+  margin: 0;
+}
+
+.search-progress-note:empty {
+  display: none;
+}
+
+/* Under the picture: which wavelength it shows (components/SpectralReadout.jsx) */
+
+.view-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.view-options .speed {
+  margin-left: 0;
+}
+
+.spectral-readout {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 29, 22, 0.35);
+}
+
+.spectral-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.spectral-value {
+  color: var(--pale);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.band-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.band-strip-bar {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  /* the filter changes steadily along the band: a gentle ramp, short to long */
+  background: linear-gradient(90deg, rgba(1, 70, 95, 0.9), rgba(17, 125, 86, 0.9), rgba(161, 205, 63, 0.9));
+}
+
+.band-strip-marker {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 16px;
+  translate: -50% -50%;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6);
+  transition: left 250ms var(--ease);
+}
+
+.channel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.channel {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.channel-swatch {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  translate: 0 1px;
+}
+
+.channel-0 .channel-swatch {
+  background: #ff5a4f;
+}
+
+.channel-1 .channel-swatch {
+  background: #4fdc6a;
+}
+
+.channel-2 .channel-swatch {
+  background: #5a8dff;
+}
+
+.learn-more summary {
+  cursor: pointer;
+  color: var(--lime);
+  font-size: 13px;
+  font-weight: 600;
+  width: fit-content;
+}
+
+.learn-more summary:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.learn-more p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.color-hint p {
+  margin: 0;
+}
+
+.color-hint .learn-more {
+  margin-top: 8px;
 }
 
 /* Time slider */

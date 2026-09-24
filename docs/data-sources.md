@@ -29,6 +29,13 @@ QR3 started September 2026; check whether it has its own collection name before 
 - Zodiacal light is included in IMAGE; subtract ZODI before comparing epochs (we do by default).
 - Linear variable filters: wavelength changes across the detector, so the same star can be measured
   at slightly different wavelengths in different frames. Brightness changes aren't always real.
+  The exact wavelength for any pixel is in each file: the IMAGE header has an alternate WCS "W"
+  (`CTYPE1W = 'WAVE-TAB'`, `PS1_0W = 'WCS-WAVE'`) pointing at the WCS-WAVE table, a 9x9 grid of
+  (wavelength, bandwidth) over the detector (`X`, `Y` at detector pixels 1...2040). astropy reads it with
+  `WCS(header, fobj=hdul, key="W")`. Cutouts keep the table and shift `CRPIX1W/2W` so cutout pixels map
+  to detector pixels. Checked September 2026 on a band-1 cutout of M42: 0.908 um, 0.023 um wide, and
+  the same spot's bands 5/3/1 in a colour frame at 4.03, 1.68 and 0.975 um. `/api/frame-info` and
+  `/api/color/info` report this, and the site shows it under every frame.
 - Use one display scale (vmin/vmax) for a whole blink sequence.
 - Orientation changes between sky passes; reproject every cutout north up before comparing.
 - A spot is seen in bursts, one per ~6-month pass. Test spot (RA 127.69, Dec -39.18), band 2:
@@ -75,6 +82,12 @@ Bits 0, 1, 2 and 19 are also set on real bright or moving objects (checked on Ce
 
 The cutout service sometimes answers "503 Server busy, retry later", more often under parallel requests.
 Retrying after a second or two works.
+
+MOST can stop answering altogether for a while: on 2026-09-24 every MOST request (from our dev machine
+and from the live site) timed out after 3 minutes for over an hour, while SIA and cutouts worked. The
+API now answers 504 with a plain explanation, the site shows a progress bar that says when a search is
+running long, and the featured objects are fetched in the background at startup and every 12 hours
+(retrying every 15 minutes after a failure), so they stay available from the cache through an outage.
 
 ## Credit (required)
 

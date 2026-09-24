@@ -80,3 +80,27 @@ class ChannelScale(Scale):
 
 class ColorScale(BaseModel):
     channels: list[ChannelScale]  # red, green, blue
+
+
+class FrameInfo(BaseModel):
+    """What one image actually measured at the spot being viewed.
+
+    SPHEREx's filters change colour across each detector, so a band (e.g. band 1, 0.75-1.09 um)
+    is a range, and the spot being viewed was seen in just one narrow slice of it.
+    """
+
+    wavelength_um: float | None = None  # centre of the slice this spot was seen in
+    bandwidth_um: float | None = None  # width of that slice
+
+
+class ChannelInfo(FrameInfo):
+    """One colour channel of a three-band image: which band, when, and at what wavelength."""
+
+    band: int
+    time_start: str | None = None
+    available: bool = True  # False when that band has no image of the spot close enough in time
+
+
+class ColorInfo(BaseModel):
+    channels: list[ChannelInfo]  # red, green, blue
+    span_hours: float | None = None  # time between the earliest and latest of the three images

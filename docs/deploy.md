@@ -37,10 +37,25 @@ From then on, every push to `main` redeploys automatically.
 The monitor visits every 5 minutes, so the service never reaches the 15-minute sleep timer. It also
 emails you if the site goes down.
 
+**Check it's working:** in UptimeRobot the monitor should show **Up** with a green bar of 5-minute
+checks. On Render, the service's **Metrics** tab should show it never going idle, and the **Logs**
+should show `GET /api/health` every 5 minutes.
+
+### 3. Featured objects warm up by themselves
+
+When the service starts, it fetches the featured objects' image lists and first frames in the
+background (`app/services/prewarm.py`), and again every 12 hours. Open `/api/prewarm` on your address
+to see progress, e.g. `{"state": "done", "items": {"pluto": "ok (6 frames)", ...}}`. It takes a few
+minutes after each deploy (longer if IRSA is slow); until then the first click on a featured object
+waits for IRSA as before. Set `PREWARM=0` in Render's environment to turn it off.
+
 ## Good to know
 
 - **750 hours:** one always-on service uses about 720-744 hours a month, so keep it to this one free
   service on the Render account.
+- **Memory:** a 1 degree field of view makes ~15 MB cutouts. At most two are decoded at once
+  (`MAX_PARALLEL_DECODES` in `app/loader.py`) and freed memory is handed back after each, so a burst of
+  nine 1 degree colour cutouts peaked at ~390 MB (uncapped it reached ~590 MB, over the 512 MB limit).
 - **Cache:** cutouts are cached on disk (max 400 MB, `CACHE_MAX_MB` in `render.yaml`) and the cache is
   wiped when Render restarts the service, so the first view of a spot after a deploy is slower.
 - **Updating:** commit and push. Watch the deploy under **Events** in the Render dashboard.

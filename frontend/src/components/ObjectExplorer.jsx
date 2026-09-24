@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import FramePlayer from "./FramePlayer.jsx";
 import ObjectSearch from "./ObjectSearch.jsx";
 import CosmicRayHint from "./CosmicRayHint.jsx";
+import SearchProgress from "./SearchProgress.jsx";
 import { ColorHint } from "./SpotExplorer.jsx";
 import useObjectTrack, { trackKey } from "../hooks/useObjectTrack.js";
 import { rendererFor } from "../lib/renderers.js";
 import { MAX_OFFSET_DEG, closestFrameIndex, describeMotion, fixedSkyFrames, projectToImage } from "../lib/tracking.js";
-import { CUTOUT_SIZE_DEG as CUTOUT_DEG } from "../api/client.js";
 
 const CENTER = { x: 0.5, y: 0.5 };
 
@@ -16,7 +16,7 @@ const CENTER = { x: 0.5, y: 0.5 };
 // fixed:  every frame in which the object stays inside one fixed patch of sky, so you watch it
 //         move past the stars. The patch is centered on the object in the frame you were looking
 //         at when you switched (or the featured object's chosen date).
-export default function ObjectExplorer({ band, setBand, group, onSkyChange, onFootprints }) {
+export default function ObjectExplorer({ band, setBand, group, size, onSkyChange, onFootprints }) {
   const [query, setQuery] = useState(null);
   const [preset, setPreset] = useState(null);
   const [view, setView] = useState("follow");
@@ -64,16 +64,16 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange, onFo
   }, [view, anchor, all.frames, preset, anchorKey]);
 
   const fixedFrames = useMemo(
-    () => (anchor ? fixedSkyFrames(all.frames, anchor, CUTOUT_DEG) : []),
-    [all.frames, anchor],
+    () => (anchor ? fixedSkyFrames(all.frames, anchor, size) : []),
+    [all.frames, anchor, size],
   );
 
-  const followCenter = useCallback((f) => ({ ra: f.object_ra, dec: f.object_dec }), []);
+  const followCenter = useCallback((f) => ({ ra: f.object_ra, dec: f.object_dec, size }), [size]);
   const followMarker = useCallback(() => CENTER, []);
-  const fixedCenter = useCallback(() => ({ ra: anchor.ra, dec: anchor.dec }), [anchor]);
+  const fixedCenter = useCallback(() => ({ ra: anchor.ra, dec: anchor.dec, size }), [anchor, size]);
   const fixedMarker = useCallback(
-    (f) => projectToImage(f.object_ra, f.object_dec, anchor.ra, anchor.dec, CUTOUT_DEG),
-    [anchor],
+    (f) => projectToImage(f.object_ra, f.object_dec, anchor.ra, anchor.dec, size),
+    [anchor, size],
   );
 
   const frames = view === "fixed" ? fixedFrames : follow.frames;
@@ -191,10 +191,13 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange, onFo
       )}
 
       {loading && (
-        <p className="loading-line" aria-live="polite">
-          Asking IRSA where this object was during every SPHEREx exposure. The first search for an object can take
-          up to a minute…
-        </p>
+        <SearchProgress
+          label="Asking IRSA where this object was during every SPHEREx exposure…"
+          expectedSeconds={20}
+          typical="usually 5–25 s the first time, instant once cached"
+          slowNote="This one is taking a while: IRSA works out the object's orbit and checks every SPHEREx exposure. Still working…"
+          verySlowNote="IRSA's moving-object service is busy right now. The search will keep going for up to three minutes. The featured objects above are usually ready straight away."
+        />
       )}
       {error && !follow.matches && (
         <p className="alert" role="alert">
@@ -207,7 +210,7 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange, onFo
 
       {!loading && frames.length > 0 && (
         <FramePlayer
-          key={view}
+          key={`${view}-${size}`}
           frames={frames}
           centerFor={view === "fixed" ? fixedCenter : followCenter}
           markerFor={view === "fixed" ? fixedMarker : followMarker}
@@ -217,15 +220,7 @@ export default function ObjectExplorer({ band, setBand, group, onSkyChange, onFo
           renderer={renderer}
         />
       )}
-      {!loading && frames.length > 0 && band === "color" && (
-        <>
-          <ColorHint />
-          <p className="muted small hint">
-            The three bands were taken hours or days apart, so a moving object shows up in one colour only -
-            another way to tell it from the stars, which stay white.
-          </p>
-        </>
-      )}
+      {!loading && frames.length > 0 && band === "color" && <ColorHint />}
       {view === "fixed" && !loading && current && anchor && current.time_start !== anchor.time && (
         <button
           type="button"

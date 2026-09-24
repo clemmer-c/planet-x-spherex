@@ -22,7 +22,12 @@ Interactive API docs: http://localhost:8000/docs
 | `GET /api/frames?ra=&dec=&radius=&band=&group=` | SPHEREx images covering a spot, oldest first (IRSA SIA v2). `group` = `period` (default, one per planning period), `pass` (one per sky pass) or `all` | done, tested on live IRSA |
 | `GET /api/scale?url=&ra=&dec=&size=` | Brightness limits (`vmin`, `vmax`) measured on one frame, to reuse for the whole sequence | done |
 | `GET /api/cutout.png?url=&ra=&dec=&size=&stretch=&vmin=&vmax=&subtract_zodi=&north_up=` | PNG cutout of one image, north up. 404 if the image doesn't actually cover the target | done, tested on live IRSA |
-| `GET /api/objects/frames?name=\|naif_id=&band=&group=` | SPHEREx images of a comet, asteroid or planet (IRSA MOST), each with the object's predicted position, distance from Sun and Earth, and predicted brightness. 409 with `matches` when a name is ambiguous, 404 when unknown | done, tested on live IRSA |
+| `GET /api/frame-info?url=&ra=&dec=&size=` | The exact wavelength (and slice width) one image saw at the spot, read from its WCS-WAVE table. Reuses the picture's cached cutout | done, tested on live IRSA |
+| `GET /api/color/info?ra=&dec=&mjd=&bands=&size=` | For one colour frame: each channel's band, date and exact wavelength, and the hours between the three exposures | done, tested on live IRSA |
+| `GET /api/prewarm` | Progress of the background cache warm-up of the featured objects (see `app/services/prewarm.py`) | done |
+| `GET /api/objects/frames?name=\|naif_id=&band=&group=` | SPHEREx images of a comet, asteroid or planet (IRSA MOST), each with the object's predicted position, distance from Sun and Earth, and predicted brightness. 409 with `matches` when a name is ambiguous, 404 when unknown, 504 when MOST doesn't answer in time | done, tested on live IRSA |
+
+`size` (cutout width) can be 0.25, 0.5 or 1 degree (`MAX_CUTOUT_SIZE_DEG`, default 1.0).
 
 ## Code layout
 

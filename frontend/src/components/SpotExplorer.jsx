@@ -2,14 +2,15 @@ import { useCallback, useEffect, useMemo } from "react";
 import FramePlayer from "./FramePlayer.jsx";
 import SearchBar from "./SearchBar.jsx";
 import CosmicRayHint from "./CosmicRayHint.jsx";
+import SearchProgress from "./SearchProgress.jsx";
 import useFrames from "../hooks/useFrames.js";
 import { formatRaDec } from "../lib/coords.js";
 import { rendererFor } from "../lib/renderers.js";
 
 // "Spot on the sky" mode: every SPHEREx image of one fixed position, in time order.
-export default function SpotExplorer({ target, onTarget, aladin, band, group, onFootprints }) {
+export default function SpotExplorer({ target, onTarget, aladin, band, group, size, onFootprints }) {
   const { frames, totalFrames, loading, error } = useFrames(target, band, group);
-  const centerFor = useCallback(() => ({ ra: target.ra, dec: target.dec }), [target]);
+  const centerFor = useCallback(() => ({ ra: target.ra, dec: target.dec, size }), [target, size]);
   const renderer = useMemo(() => rendererFor(band), [band]);
 
   // Outline every image on the sky map, the way IRSA's viewer shows its coverage.
@@ -41,7 +42,15 @@ export default function SpotExplorer({ target, onTarget, aladin, band, group, on
         </div>
       )}
 
-      {loading && <p className="loading-line" aria-live="polite">Searching SPHEREx images…</p>}
+      {loading && (
+        <SearchProgress
+          label="Searching SPHEREx images…"
+          expectedSeconds={3}
+          typical="usually 1–5 s"
+          slowNote="IRSA's image search is slower than usual right now. Still working…"
+          verySlowNote="IRSA seems busy. It usually recovers within a minute or two; the search will finish on its own."
+        />
+      )}
       {error && (
         <p className="alert" role="alert">
           {error}
@@ -51,7 +60,7 @@ export default function SpotExplorer({ target, onTarget, aladin, band, group, on
         <p className="muted">SPHEREx hasn't released any images of this spot in this band yet.</p>
       )}
       {target && frames.length > 0 && (
-        <FramePlayer frames={frames} centerFor={centerFor} renderer={renderer} />
+        <FramePlayer key={size} frames={frames} centerFor={centerFor} renderer={renderer} />
       )}
       {target && frames.length > 0 && band === "color" && <ColorHint />}
       {target && frames.length > 0 && <CosmicRayHint />}
@@ -59,13 +68,30 @@ export default function SpotExplorer({ target, onTarget, aladin, band, group, on
   );
 }
 
+// Short on screen, with the full explanation one click away. Shared with ObjectExplorer.
 export function ColorHint() {
   return (
-    <p className="muted small hint">
-      Colour comes from three of SPHEREx's six infrared bands: band 5 (3.83–4.41 µm) as red, band 3
-      (1.63–2.41 µm) as green and band 1 (0.75–1.09 µm) as blue. None of them is visible to the eye, so this
-      is what the sky would look like if your eyes saw further into the infrared. Red means cooler and dustier,
-      blue means hotter.
-    </p>
+    <div className="muted small hint color-hint">
+      <p>
+        <strong>False colour:</strong> band 5 (3.83–4.41 µm) as red, band 3 (1.63–2.41 µm) as green, band 1
+        (0.75–1.09 µm) as blue. Red things are brighter at longer infrared wavelengths (warm dust, stars behind
+        dust, hydrogen gas, brown dwarfs); blue-white things are brighter at shorter ones (most unobscured stars).
+        Colours compare bands, not temperatures. The bands were taken hours to days apart, so moving objects show in
+        one colour only.
+      </p>
+      <details className="learn-more">
+        <summary>Learn more</summary>
+        <p>
+          Colour here is a translation, not what your eyes would see. SPHEREx sees infrared light that human eyes
+          can't, so we assign three of its bands to colours: band 5 (3.83–4.41 µm) as red, band 3 (1.63–2.41 µm)
+          as green and band 1 (0.75–1.09 µm) as blue. Each band is balanced separately, so a colour shows how an
+          object's brightness compares between bands, not its true temperature. Red means brighter at longer
+          wavelengths: dust warmed by nearby stars, stars seen through dust clouds (dust dims shorter wavelengths
+          more), glowing hydrogen in nebulae, and cool objects such as brown dwarfs. Blue or white means brighter at
+          shorter wavelengths, like most stars with little dust in the way. The three bands are separate exposures
+          taken hours to days apart, so anything that moved in between shows up in just one colour.
+        </p>
+      </details>
+    </div>
   );
 }

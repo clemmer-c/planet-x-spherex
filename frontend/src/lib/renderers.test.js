@@ -46,3 +46,30 @@ test("a colour frame without measured limits leaves them out", () => {
   assert.equal(params.get("vmax"), null);
   assert.equal(params.get("mjd"), String(FRAME.mjd_start));
 });
+
+test("the field size is passed through to the picture", () => {
+  const center = { ...CENTER, size: 1 };
+  assert.equal(query(greyRenderer.url(FRAME, center, null)).get("size"), "1");
+  assert.equal(query(colorRenderer.url(FRAME, center, null)).get("size"), "1");
+});
+
+test("both renderers can say what a frame measured", async () => {
+  const seen = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    seen.push(url);
+    return { ok: true, json: async () => ({}) };
+  };
+  try {
+    await greyRenderer.info(FRAME, { ...CENTER, size: 0.5 });
+    await colorRenderer.info(FRAME, { ...CENTER, size: 0.5 });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  const [grey, colour] = seen.map((u) => new URL(u, "http://site"));
+  assert.equal(grey.pathname, "/api/frame-info");
+  assert.equal(grey.searchParams.get("url"), FRAME.access_url);
+  assert.equal(grey.searchParams.get("size"), "0.5");
+  assert.equal(colour.pathname, "/api/color/info");
+  assert.equal(colour.searchParams.get("mjd"), String(FRAME.mjd_start));
+});

@@ -2,14 +2,15 @@
 
 GET /api/cutout.png  a small PNG of one SPHEREx image around a sky position
 GET /api/scale       display limits (vmin/vmax) from one cutout, to reuse for a whole sequence
+GET /api/frame-info  the wavelength one image actually saw at the spot (see models.FrameInfo)
 """
 
 import asyncio
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from app.loader import load_cutout
-from app.models import Scale
+from app.loader import cutout_wavelength, load_cutout
+from app.models import FrameInfo, Scale
 from app.services.fits_render import STRETCHES, auto_limits, stretch_to_uint8, to_png
 
 router = APIRouter(prefix="/api", tags=["cutouts"])
@@ -52,3 +53,18 @@ async def scale(
     except ValueError as exc:
         raise HTTPException(502, str(exc)) from exc
     return Scale(vmin=vmin, vmax=vmax)
+
+
+@router.get("/frame-info", response_model=FrameInfo)
+async def frame_info(
+    request: Request,
+    url: str = Query(..., description="access_url of a frame from /api/frames"),
+    ra: float = Query(..., ge=0, lt=360),
+    dec: float = Query(..., ge=-90, le=90),
+    size: float | None = Query(None, gt=0, description="Cutout width, degrees (same as the picture, to share its cache)"),
+):
+    measured = await cutout_wavelength(request, url, ra, dec, size)
+    if measured is None:
+        return FrameInfo()
+    wave, width = measured
+    return FrameInfo(wavelength_um=round(wave, 4), bandwidth_um=round(width, 4))

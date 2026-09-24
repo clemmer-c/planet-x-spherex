@@ -16,13 +16,16 @@ STRETCHES = ("linear", "asinh", "log")
 
 
 KEEP_EXTENSIONS = ("IMAGE", "FLAGS", "ZODI")
+# The wavelength lookup table. Tiny (one row, a 9x9 grid), but without it we can't say which
+# wavelength a given pixel saw - see wavelength_at().
+KEEP_TABLES = ("WCS-WAVE",)
 
 
 def slim_cutout(fits_bytes: bytes) -> bytes:
-    """Keep only the extensions we display from (IMAGE, FLAGS, ZODI), for caching.
+    """Keep only the extensions we use (IMAGE, FLAGS, ZODI, WCS-WAVE), for caching.
 
     An IRSA cutout is ~5.8 MB, and 83% of that is the PSF cube, which we never use. The slim
-    copy is ~0.5 MB with the IMAGE header (and its sky coordinates) unchanged.
+    copy is ~0.5 MB with the IMAGE header (and its sky and wavelength coordinates) unchanged.
     """
     from astropy.io import fits
 
@@ -32,9 +35,49 @@ def slim_cutout(fits_bytes: bytes) -> bytes:
             if name in hdul:
                 hdu = hdul[name]
                 keep.append(fits.ImageHDU(data=hdu.data, header=hdu.header, name=name))
+        for name in KEEP_TABLES:
+            if name in hdul:
+                hdu = hdul[name]
+                keep.append(fits.BinTableHDU(data=hdu.data, header=hdu.header, name=name))
         out = io.BytesIO()
         fits.HDUList(keep).writeto(out)
     return out.getvalue()
+
+
+def wavelength_at(fits_bytes: bytes, ra: float, dec: float) -> tuple[float, float] | None:
+    """(wavelength, bandwidth) in microns that the pixel at (ra, dec) actually saw, or None.
+
+    SPHEREx has no ordinary filters. Each detector sits behind a linear variable filter: a strip
+    of filter whose colour changes steadily across the detector, like a rainbow. So "band 1" is
+    really a range (0.75-1.09 um), and any one pixel sees only a narrow slice of it, about 1/40th
+    of the wavelength wide. Which slice depends on where the spot landed on the detector, so the
+    same star is seen at a different wavelength in every frame.
+
+    The mapping is stored the standard FITS way (a "WAVE-TAB" lookup table, alternate WCS "W"
+    in the IMAGE header, pointing at the WCS-WAVE extension), which astropy reads directly.
+    """
+    import warnings
+
+    from astropy.io import fits
+    from astropy.wcs import WCS
+
+    with fits.open(io.BytesIO(fits_bytes)) as hdul:
+        if "WCS-WAVE" not in hdul or "IMAGE" not in hdul:
+            return None
+        header = hdul["IMAGE"].header
+        if "CTYPE1W" not in header:
+            return None
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # SPHEREx headers carry SIP terms astropy grumbles about
+            try:
+                x, y = WCS(header).celestial.world_to_pixel_values(ra, dec)
+                wave, width = WCS(header, fobj=hdul, key="W").pixel_to_world_values(x, y)
+            except Exception:  # noqa: BLE001 - a malformed table just means "unknown"
+                return None
+    wave, width = float(wave), float(width)
+    if not (np.isfinite(wave) and np.isfinite(width)) or wave <= 0:
+        return None
+    return wave, width
 
 
 def read_spherex_image(fits_bytes: bytes, subtract_zodi: bool = True, fix_defects: bool = True):

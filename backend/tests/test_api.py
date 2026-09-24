@@ -142,6 +142,18 @@ class ApiTest(unittest.TestCase):
         sia_calls = [u for u in self.irsa.calls if u.endswith("/SIA")]
         self.assertEqual(len(sia_calls), 1, "the six-band image list is fetched once and cached")
 
+    def test_most_timeout_is_explained(self):
+        import httpx
+
+        class Slow(FakeIrsa):
+            async def get(self, url, params=None, timeout=None):
+                raise httpx.ReadTimeout("")
+
+        app.state.http = Slow()
+        r = self.client.get("/api/objects/frames", params={"name": "Vesta"})
+        self.assertEqual(r.status_code, 504)
+        self.assertIn("try again", r.json()["detail"])
+
     def test_results_are_cached(self):
         self.client.get("/api/objects/frames", params={"name": "3I"})
         self.client.get("/api/objects/frames", params={"name": "3I", "band": 2})

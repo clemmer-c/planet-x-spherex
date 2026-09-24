@@ -2,9 +2,15 @@
 
 const API_BASE = import.meta.env?.VITE_API_BASE ?? "";
 
-// Width of every cutout, in degrees. Must match the backend default (DEFAULT_CUTOUT_SIZE_DEG):
-// the ring in the fixed-sky view and the box drawn on the sky map are both placed using it.
-export const CUTOUT_SIZE_DEG = 0.25;
+// Field of view choices, degrees. A wider field shows more context and more pixels (so it looks
+// less blocky) but each image takes longer to fetch from IRSA. The backend allows up to 1 degree
+// (MAX_CUTOUT_SIZE_DEG); 0.25 matches its default.
+export const FIELD_SIZES = [
+  { value: 0.25, label: "0.25° · 146 px · fastest" },
+  { value: 0.5, label: "0.5° · 293 px" },
+  { value: 1, label: "1° · 585 px · slower" },
+];
+export const DEFAULT_FIELD_DEG = 0.25;
 
 async function getJson(path, params, signal) {
   const res = await fetch(`${API_BASE}${path}?${params}`, { signal });
@@ -48,6 +54,14 @@ export function fetchScale(frame, { ra, dec, size }, { signal } = {}) {
   return getJson("/api/scale", params, signal); // -> { vmin, vmax }
 }
 
+// The exact wavelength this frame saw at the spot -> { wavelength_um, bandwidth_um } (nulls if unknown).
+// Uses the same cached cutout as the picture, so it's quick once the image has loaded.
+export function fetchFrameInfo(frame, { ra, dec, size }, { signal } = {}) {
+  const params = new URLSearchParams({ url: frame.access_url, ra, dec });
+  if (size) params.set("size", size);
+  return getJson("/api/frame-info", params, signal);
+}
+
 export function cutoutUrl(frame, { ra, dec, size, stretch = "asinh", vmin, vmax, subtractZodi = true }) {
   const params = new URLSearchParams({ url: frame.access_url, ra, dec, stretch, subtract_zodi: subtractZodi });
   if (size) params.set("size", size);
@@ -72,6 +86,12 @@ function colorParams(frame, { ra, dec, size, bands = COLOR_BANDS, subtractZodi =
 // Per-channel display limits for a whole colour sequence -> { channels: [{band, vmin, vmax, ...}] }
 export function fetchColorScale(frame, center, { signal } = {}) {
   return getJson("/api/color/scale", colorParams(frame, center), signal);
+}
+
+// For one colour frame: each channel's band, date and exact wavelength, and the time between them.
+// -> { channels: [{ band, time_start, wavelength_um, bandwidth_um, available }], span_hours }
+export function fetchColorInfo(frame, center, { signal } = {}) {
+  return getJson("/api/color/info", colorParams(frame, center), signal);
 }
 
 export function colorUrl(frame, { stretch = "asinh", channels, ...center }) {

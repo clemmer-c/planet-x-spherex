@@ -18,7 +18,9 @@ class Settings:
     # How far in time another band's image may be and still join a colour composite.
     color_max_gap_days: float = float(os.getenv("COLOR_MAX_GAP_DAYS", "7"))
     default_cutout_size_deg: float = float(os.getenv("DEFAULT_CUTOUT_SIZE_DEG", "0.25"))
-    max_cutout_size_deg: float = float(os.getenv("MAX_CUTOUT_SIZE_DEG", "0.5"))
+    # The site offers 0.25, 0.5 and 1 degree fields. 1 degree is ~585 px, and IRSA's cutout of it
+    # (fetched 1.45x wider so it can be rotated north up) is ~15 MB before we slim it.
+    max_cutout_size_deg: float = float(os.getenv("MAX_CUTOUT_SIZE_DEG", "1.0"))
     cache_dir: str = os.getenv("CACHE_DIR", ".cache")
     cache_max_mb: int = int(os.getenv("CACHE_MAX_MB", "500"))
     # Built frontend to serve at "/" (the Docker image puts it here). Ignored if the folder is missing.
@@ -28,6 +30,11 @@ class Settings:
     most_timeout_s: float = float(os.getenv("MOST_TIMEOUT_S", "180"))
     # New SPHEREx data arrives weekly, so a day-old list of an object's images is fine to reuse.
     most_cache_s: float = float(os.getenv("MOST_CACHE_S", "86400"))
+    # Fetch the featured objects' image lists (and a starter spot) in the background when the
+    # server starts, and again every few hours, so a visitor's first click is answered from the
+    # cache instead of waiting up to a minute for IRSA. Set PREWARM=0 to turn off (tests do).
+    prewarm: bool = os.getenv("PREWARM", "1") not in ("0", "false", "False", "")
+    prewarm_interval_s: float = float(os.getenv("PREWARM_INTERVAL_S", str(12 * 3600)))
     cors_origins: list[str] = field(default_factory=lambda: _list("CORS_ORIGINS", "http://localhost:5173"))
 
     @property

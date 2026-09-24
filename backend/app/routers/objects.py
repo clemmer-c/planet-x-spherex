@@ -24,8 +24,16 @@ async def _fetch_most(request: Request, url: str) -> str:
         return cached.decode()
     try:
         resp = await irsa_get(request, url, timeout=settings.most_timeout_s)
+    except httpx.TimeoutException as exc:
+        # Seen September 2026: MOST sometimes stops answering for a while. Say so plainly.
+        minutes = round(settings.most_timeout_s / 60)
+        raise HTTPException(
+            504,
+            f"IRSA's moving-object service didn't answer within {minutes} minutes. It is probably busy; "
+            "please try again in a few minutes.",
+        ) from exc
     except httpx.HTTPError as exc:
-        raise HTTPException(502, f"IRSA moving-object search failed: {exc}") from exc
+        raise HTTPException(502, f"IRSA moving-object search failed: {exc or type(exc).__name__}") from exc
     if resp.status_code >= 500:
         raise HTTPException(502, f"IRSA moving-object search failed ({resp.status_code})")
     text = resp.text

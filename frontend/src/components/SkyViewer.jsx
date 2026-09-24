@@ -17,12 +17,39 @@ import { skyBox } from "../lib/tracking.js";
 //
 // Aladin Lite API reference: https://aladin.cds.unistra.fr/AladinLite/doc/API/
 
+//
+// Each survey is loaded from a fixed CDS address (`url`) rather than by its ID. Given only an ID,
+// Aladin picks a mirror itself, and it tried IRSA's copy of DSS2 first, which the browser blocks
+// (IRSA sends no CORS header), logging an error on every page load before falling back. These CDS
+// addresses all send "Access-Control-Allow-Origin: *" (checked September 2026).
 export const SURVEYS = [
-  { id: "P/DSS2/color", label: "DSS colored", credit: "DSS2 colour (visible light)" },
-  { id: "P/2MASS/color", label: "2MASS infrared", credit: "2MASS (near-infrared, like SPHEREx)" },
-  { id: "P/allWISE/color", label: "WISE infrared", credit: "AllWISE (mid-infrared)" },
-  { id: "P/Mellinger/color", label: "Whole sky", credit: "Mellinger all-sky panorama" },
+  {
+    id: "P/DSS2/color",
+    url: "https://alasky.cds.unistra.fr/DSS/DSSColor/",
+    label: "DSS colored",
+    credit: "DSS2 colour (visible light)",
+  },
+  {
+    id: "P/2MASS/color",
+    url: "https://alasky.cds.unistra.fr/2MASS/Color/",
+    label: "2MASS infrared",
+    credit: "2MASS (near-infrared, like SPHEREx)",
+  },
+  {
+    id: "P/allWISE/color",
+    url: "https://alasky.cds.unistra.fr/AllWISE/RGB-W4-W2-W1/",
+    label: "WISE infrared",
+    credit: "AllWISE (mid-infrared)",
+  },
+  {
+    id: "P/Mellinger/color",
+    url: "https://alasky.cds.unistra.fr/MellingerRGB/",
+    label: "Whole sky",
+    credit: "Mellinger all-sky panorama",
+  },
 ];
+
+const surveyUrl = (id) => SURVEYS.find((s) => s.id === id)?.url ?? id;
 
 // A click that drags the map further than this many pixels is a pan, not a pick.
 const DRAG_SLOP_PX = 6;
@@ -64,7 +91,7 @@ export default function SkyViewer({
     A.init.then(() => {
       if (cancelled || aladinRef.current) return;
       const aladin = A.aladin(containerRef.current, {
-        survey: SURVEYS[0].id,
+        survey: SURVEYS[0].url,
         fov: DEFAULT_FOV_DEG,
         target: target ? `${target.ra} ${target.dec}` : "M42",
         showCooGrid: false,
@@ -130,7 +157,7 @@ export default function SkyViewer({
   }, [ready, expanded]);
 
   useEffect(() => {
-    if (ready && aladinRef.current) aladinRef.current.setImageSurvey(survey);
+    if (ready && aladinRef.current) aladinRef.current.setImageSurvey(surveyUrl(survey));
   }, [ready, survey]);
 
   useEffect(() => {

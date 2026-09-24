@@ -75,6 +75,24 @@ re-selecting; colour is the default view, from bands 5, 3 and 1.
 - [x] Dragging the map pans it; a click only picks a spot if the pointer barely moved. Before this,
       every pan also moved the selection.
 
+## Validity fixes (from the judge review, 2026-09-24)
+
+- [x] Band labels: SPHEREx's filters change colour across each detector, so a band is a range and each
+      spot is seen in one narrow slice. The exact wavelength is now read from each image's WCS-WAVE table
+      (`/api/frame-info`) and shown under every frame with a band strip and a "why" explainer; the band
+      menu says "one slice of ..."
+- [x] Colour caption rewritten (short on screen, full text under "Learn more"): colours compare bands,
+      not temperatures. Under each colour frame: each channel's band, date and wavelength, and how many
+      hours/days apart the three exposures were (`/api/color/info`)
+- [x] Blocky cutouts: scale bar, north/east compass and "1 px = 6.15″" on every frame; sharp/smoothed
+      pixel toggle (smoothed labelled display-only); field of view 0.25°, 0.5° or 1° (backend max raised
+      to 1°, with a decode cap to stay inside 512 MB)
+- [x] Hosting delays: featured objects prewarmed in the background at startup and every 12 h; progress
+      bars with elapsed time and typical time for every IRSA wait, with plain messages when it runs long;
+      504 with an explanation when MOST times out. UptimeRobot keep-awake check documented in deploy.md
+- [x] Sky map console error: survey tiles loaded from fixed CDS addresses instead of letting Aladin try
+      IRSA's DSS2 mirror (no CORS header)
+
 ## Stretch
 
 - [ ] All-sky coverage map as a landing view

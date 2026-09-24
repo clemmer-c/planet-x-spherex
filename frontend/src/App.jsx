@@ -4,18 +4,16 @@ import ModeSwitch from "./components/ModeSwitch.jsx";
 import SkyViewer from "./components/SkyViewer.jsx";
 import SpotExplorer from "./components/SpotExplorer.jsx";
 import ObjectExplorer from "./components/ObjectExplorer.jsx";
-import { CUTOUT_SIZE_DEG } from "./api/client.js";
+import { DEFAULT_FIELD_DEG, FIELD_SIZES } from "./api/client.js";
+import { bandRangeLabel } from "./lib/bands.js";
 
 // "color" puts three bands in the red, green and blue channels (see lib/renderers.js); the frame
 // list still comes from one band, and the backend finds the matching images in the other two.
+// A band is a range of wavelengths; each image shows one narrow slice of it, and the exact slice
+// is shown under the picture (components/SpectralReadout.jsx).
 const BANDS = [
   { value: "color", label: "Colour · bands 5, 3, 1" },
-  { value: 1, label: "Band 1 · 0.75–1.09 µm" },
-  { value: 2, label: "Band 2 · 1.10–1.62 µm" },
-  { value: 3, label: "Band 3 · 1.63–2.41 µm" },
-  { value: 4, label: "Band 4 · 2.42–3.82 µm" },
-  { value: 5, label: "Band 5 · 3.83–4.41 µm" },
-  { value: 6, label: "Band 6 · 4.42–5.00 µm" },
+  ...[1, 2, 3, 4, 5, 6].map((b) => ({ value: b, label: `Band ${b} · one slice of ${bandRangeLabel(b)}` })),
 ];
 
 const GROUPS = [
@@ -33,6 +31,7 @@ export default function App() {
   const [skyOverlay, setSkyOverlay] = useState(null);
   const [footprints, setFootprints] = useState([]);
   const [expanded, setExpanded] = useState(false);
+  const [fieldDeg, setFieldDeg] = useState(DEFAULT_FIELD_DEG);
 
   // Escape leaves the big map, the way any full-screen view should.
   useEffect(() => {
@@ -44,8 +43,8 @@ export default function App() {
 
   // The patch of sky the images on the right cover, outlined on the map.
   const selection = useMemo(
-    () => (mode === "spot" && target ? { ra: target.ra, dec: target.dec, sizeDeg: CUTOUT_SIZE_DEG } : null),
-    [mode, target],
+    () => (mode === "spot" && target ? { ra: target.ra, dec: target.dec, sizeDeg: fieldDeg } : null),
+    [mode, target, fieldDeg],
   );
 
   const hint = useMemo(
@@ -92,7 +91,7 @@ export default function App() {
 
           <section className="card panel reveal" style={{ "--delay": "160ms" }}>
             <div className="controls">
-              <label className="field">
+              <label className="field field-wide">
                 <span className="field-label">Show in</span>
                 <select
                   value={band}
@@ -115,6 +114,16 @@ export default function App() {
                   ))}
                 </select>
               </label>
+              <label className="field">
+                <span className="field-label">Field of view</span>
+                <select value={fieldDeg} onChange={(e) => setFieldDeg(Number(e.target.value))}>
+                  {FIELD_SIZES.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             {/* Both stay mounted so switching modes doesn't lose your place. */}
@@ -125,6 +134,7 @@ export default function App() {
                 aladin={aladin}
                 band={band}
                 group={group}
+                size={fieldDeg}
                 onFootprints={mode === "spot" ? setFootprints : undefined}
               />
             </div>
@@ -133,6 +143,7 @@ export default function App() {
                 band={band}
                 setBand={setBand}
                 group={group}
+                size={fieldDeg}
                 onSkyChange={setSkyOverlay}
                 onFootprints={mode === "object" ? setFootprints : undefined}
               />

@@ -4,19 +4,23 @@ In production (the Docker image) this one app serves both the API under /api and
 website at /, so the whole site has a single address and needs no CORS setup.
 """
 
+import asyncio
+import contextlib
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.irsa import make_semaphore
+from app.loader import make_decode_limit
 from app.routers import color, cutouts, frames, objects
 from app.services.cache import DiskCache
+from app.services.prewarm import warm_forever
 
 
 @asynccontextmanager
@@ -29,7 +33,14 @@ async def lifespan(app: FastAPI):
     )
     app.state.cache = DiskCache(settings.cache_dir, max_bytes=settings.cache_max_mb * 1024 * 1024)
     app.state.irsa_limit = make_semaphore()
+    app.state.decode_limit = make_decode_limit()
+    app.state.prewarm = {"state": "off" if not settings.prewarm else "starting"}
+    warmer = asyncio.create_task(warm_forever(app)) if settings.prewarm else None
     yield
+    if warmer:
+        warmer.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await warmer
     await app.state.http.aclose()
 
 
@@ -52,6 +63,12 @@ app.include_router(color.router)
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
+
+
+@app.get("/api/prewarm")
+async def prewarm_status(request: Request):
+    """Whether the featured objects are cached yet (see services/prewarm.py). For checking a deploy."""
+    return request.app.state.prewarm
 
 
 # The built website. Mounted last so /api/... routes above always win.
