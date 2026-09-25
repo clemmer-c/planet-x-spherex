@@ -19,7 +19,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     STATIC_DIR=/app/static \
-    CACHE_DIR=/tmp/spherex-cache
+    CACHE_DIR=/tmp/spherex-cache \
+    FLAGS_SQLITE_PATH=/tmp/spherex-data/flags.sqlite3
 WORKDIR /app
 
 COPY backend/requirements.txt ./
