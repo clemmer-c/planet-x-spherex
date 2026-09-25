@@ -103,3 +103,88 @@ export function colorUrl(frame, { stretch = "asinh", channels, ...center }) {
   }
   return `${API_BASE}/api/color.png?${params}`;
 }
+
+// ---- Brightness, known objects, what changed, flags ----
+
+// How bright the target is in one frame -> { status, flux_mjy, err_mjy, ab_mag, wavelength_um, ... }.
+// target: where to measure; center: the picture's cutout (so its cached copy is reused).
+export function fetchPhotometry(frame, target, center, { signal } = {}) {
+  const params = new URLSearchParams({ url: frame.access_url, ra: target.ra, dec: target.dec });
+  if (center) {
+    params.set("cra", center.ra);
+    params.set("cdec", center.dec);
+    if (center.size) params.set("size", center.size);
+  }
+  return getJson("/api/photometry", params, signal);
+}
+
+// Middle of the exposure, MJD. SPHEREx exposures last about two minutes.
+export function midMjd(frame) {
+  return frame.mjd_start + 57.5 / 86400;
+}
+
+// Known asteroids, comets and planets in a picture -> { objects: [...], source }.
+export function fetchKnown(frame, { ra, dec, size }, { signal } = {}) {
+  const params = new URLSearchParams({ ra, dec, mjd: midMjd(frame) });
+  if (size) params.set("size", size);
+  return getJson("/api/known", params, signal);
+}
+
+// Gather the "usual sky" for a spot -> { ref_id, frames_used, passes }. Takes a while the first time.
+export function fetchReference({ ra, dec, size }, band, { signal } = {}) {
+  const params = new URLSearchParams({ ra, dec, band });
+  if (size) params.set("size", size);
+  return getJson("/api/reference", params, signal);
+}
+
+export function diffUrl(frame, { ra, dec, size }, refId) {
+  const params = new URLSearchParams({ url: frame.access_url, ra, dec, mjd: frame.mjd_start, ref: refId });
+  if (size) params.set("size", size);
+  return `${API_BASE}/api/diff.png?${params}`;
+}
+
+// For one frame: the spots brighter than usual, matched against known objects.
+// -> { residuals: [{ x, y, ra, dec, snr, on_star, sharp, match, unexplained }], known: [...], ... }
+export function fetchChanges(frame, { ra, dec, size }, refId, { signal } = {}) {
+  const params = new URLSearchParams({ url: frame.access_url, ra, dec, mjd: frame.mjd_start, ref: refId });
+  if (size) params.set("size", size);
+  return getJson("/api/changes", params, signal);
+}
+
+async function sendJson(path, body, { method = "POST", headers = {}, signal } = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = Array.isArray(data.detail)
+      ? data.detail.map((d) => d.msg).join("; ")
+      : typeof data.detail === "string"
+        ? data.detail
+        : null;
+    throw new Error(detail || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export function submitFlag(body, options) {
+  return sendJson("/api/flags", body, options);
+}
+
+export function fetchDiscoveryLog({ limit = 50 } = {}, { signal } = {}) {
+  return getJson("/api/flags", new URLSearchParams({ limit }), signal);
+}
+
+export async function fetchAdminFlags(token, { signal } = {}) {
+  const res = await fetch(`${API_BASE}/api/flags/admin/all`, { headers: { "X-Admin-Token": token }, signal });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Request failed (${res.status})`);
+  return data;
+}
+
+export function moderateFlag(id, change, token) {
+  return sendJson(`/api/flags/${encodeURIComponent(id)}/moderate`, change, { headers: { "X-Admin-Token": token } });
+}

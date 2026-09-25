@@ -37,6 +37,14 @@ FEATURED = [
     {"id": "eros", "query": {"name": "Eros"}, "band": 2, "view": "follow", "focus": None},
 ]
 
+# Featured stars (frontend/src/data/featuredSpots.js): id, position, band ("color" or 1-6).
+FEATURED_SPOTS = [
+    {"id": "barnard", "ra": 269.44628, "dec": 4.7682, "band": 3},
+    {"id": "luhman16", "ra": 162.29535, "dec": -53.31689, "band": 5},
+    {"id": "mira", "ra": 34.83663, "dec": -2.97764, "band": 3},
+]
+COLOR_DRIVER_BAND = 3  # colour pictures follow band 3's frames (frontend lib/renderers.js)
+
 # Mirrors of the frontend's constants (lib/tracking.js, api/client.js).
 MAX_OFFSET_DEG = 1.65
 FIXED_MARGIN = 0.35
@@ -121,8 +129,20 @@ async def _warm_object(client: httpx.AsyncClient, item: dict, size: float) -> st
     return f"ok ({len(targets)} frames)"
 
 
+async def _warm_spot(client: httpx.AsyncClient, spot: dict, size: float) -> str:
+    band = COLOR_DRIVER_BAND if spot["band"] == "color" else spot["band"]
+    resp = await client.get("/api/frames", params={"ra": spot["ra"], "dec": spot["dec"], "band": band, "group": "period"})
+    resp.raise_for_status()
+    frames = frames_to_warm(resp.json()["frames"], 0)
+    for frame in frames:
+        await client.get(
+            "/api/frame-info", params={"url": frame["access_url"], "ra": spot["ra"], "dec": spot["dec"], "size": size}
+        )
+    return f"ok ({len(frames)} frames)"
+
+
 async def warm_once(app, status: dict[str, str] | None = None) -> dict:
-    """Warm every featured object once. Never raises; returns a status per item.
+    """Warm every featured object and star once. Never raises; returns a status per item.
 
     Pass `status` to watch progress: it is filled in as each item finishes.
     """
@@ -130,10 +150,11 @@ async def warm_once(app, status: dict[str, str] | None = None) -> dict:
     size = settings.default_cutout_size_deg
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://prewarm", timeout=None) as client:
-        for item in FEATURED:
+        jobs = [(item, _warm_object) for item in FEATURED] + [(spot, _warm_spot) for spot in FEATURED_SPOTS]
+        for item, warm in jobs:
             status[item["id"]] = "working"
             try:
-                status[item["id"]] = await _warm_object(client, item, size)
+                status[item["id"]] = await warm(client, item, size)
             except httpx.HTTPStatusError as exc:
                 try:
                     detail = exc.response.json().get("detail", "")

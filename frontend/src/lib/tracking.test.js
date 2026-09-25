@@ -66,3 +66,14 @@ test("sky box marks the area a cutout covers", () => {
   // And it never runs off either end of the right-ascension circle.
   assert.ok(skyBox(0.01, 0, 0.25).every(([ra]) => ra >= 0 && ra < 360));
 });
+
+test("unprojectFromImage undoes projectToImage", async () => {
+  const { projectToImage, unprojectFromImage } = await import("./tracking.js");
+  for (const [ra0, dec0] of [[10, 0], [359.95, 45], [180, -80]]) {
+    for (const [x, y] of [[0.1, 0.2], [0.5, 0.5], [0.9, 0.7]]) {
+      const { ra, dec } = unprojectFromImage(x, y, ra0, dec0, 0.5);
+      const p = projectToImage(ra, dec, ra0, dec0, 0.5);
+      assert.ok(Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9, `${ra0},${dec0} ${x},${y}`);
+    }
+  }
+});

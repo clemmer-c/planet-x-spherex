@@ -14,6 +14,7 @@ import { skyBox } from "../lib/tracking.js";
 //            where it is in the frame being shown, and keeps the map centered on it
 // footprints [[[ra, dec], ...], ...] outlines of the SPHEREx images covering the target
 // selection { ra, dec, sizeDeg } the patch of sky the images below show, drawn as a box
+// markers   [{ ra, dec, label }] labelled points (a featured star's positions, a flag's marks)
 //
 // Aladin Lite API reference: https://aladin.cds.unistra.fr/AladinLite/doc/API/
 
@@ -63,6 +64,7 @@ export default function SkyViewer({
   overlay,
   footprints,
   selection,
+  markers,
   hint,
   expanded = false,
   onToggleExpand,
@@ -72,6 +74,7 @@ export default function SkyViewer({
   const trackLayerRef = useRef(null);
   const coverageLayerRef = useRef(null);
   const selectionLayerRef = useRef(null);
+  const markerLayerRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [survey, setSurvey] = useState(SURVEYS[0].id);
   const [showCoverage, setShowCoverage] = useState(true);
@@ -107,6 +110,21 @@ export default function SkyViewer({
       aladin.addOverlay(trackLayerRef.current);
       selectionLayerRef.current = A.graphicOverlay({ name: "Selected area", color: "#CCE58F", lineWidth: 2 });
       aladin.addOverlay(selectionLayerRef.current);
+      try {
+        markerLayerRef.current = A.catalog({
+          name: "Markers",
+          color: "#FF9E2C",
+          sourceSize: 14,
+          shape: "circle",
+          displayLabel: true,
+          labelColumn: "label",
+          labelColor: "#FFE2B8",
+          labelFont: "13px Inter, sans-serif",
+        });
+        aladin.addCatalog(markerLayerRef.current);
+      } catch (err) {
+        console.warn("Aladin marker layer unavailable", err);
+      }
       aladinRef.current = aladin;
       // Aladin works out its size from the container, which React may not have laid out yet.
       requestAnimationFrame(() => {
@@ -161,7 +179,9 @@ export default function SkyViewer({
   }, [ready, survey]);
 
   useEffect(() => {
-    if (ready && target) aladinRef.current.gotoRaDec(target.ra, target.dec);
+    if (!ready || !target) return;
+    aladinRef.current.gotoRaDec(target.ra, target.dec);
+    if (target.fov) aladinRef.current.setFoV(target.fov);
   }, [ready, target]);
 
   // SPHEREx image outlines, the way IRSA's viewer shows its coverage.
@@ -184,6 +204,16 @@ export default function SkyViewer({
     if (!selection) return;
     layer.add(window.A.polygon(skyBox(selection.ra, selection.dec, selection.sizeDeg)));
   }, [ready, selection]);
+
+  // Labelled points: a featured star's positions, or the positions marked in a flag.
+  useEffect(() => {
+    const layer = markerLayerRef.current;
+    if (!ready || !layer) return;
+    const A = window.A;
+    layer.removeAll();
+    if (!markers?.length) return;
+    layer.addSources(markers.map((m) => A.source(m.ra, m.dec, { label: m.label })));
+  }, [ready, markers]);
 
   useEffect(() => {
     const layer = trackLayerRef.current;

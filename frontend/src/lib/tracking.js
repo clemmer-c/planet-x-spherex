@@ -84,3 +84,18 @@ export function skyBox(ra, dec, sizeDeg) {
     [wrap(ra - dRa), north],
   ];
 }
+
+// Inverse of projectToImage: fractions of a north-up cutout (0,0 = top-left) back to { ra, dec }.
+// Used to turn a click on a picture into a sky position.
+export function unprojectFromImage(x, y, ra0, dec0, sizeDeg) {
+  const xi = (0.5 - x) * sizeDeg * RAD;
+  const eta = (0.5 - y) * sizeDeg * RAD;
+  const d0 = dec0 * RAD;
+  const rho = Math.hypot(xi, eta);
+  if (rho === 0) return { ra: ra0, dec: dec0 };
+  const c = Math.atan(rho);
+  const dec = Math.asin(Math.cos(c) * Math.sin(d0) + (eta * Math.sin(c) * Math.cos(d0)) / rho);
+  const ra =
+    ra0 * RAD + Math.atan2(xi * Math.sin(c), rho * Math.cos(d0) * Math.cos(c) - eta * Math.sin(d0) * Math.sin(c));
+  return { ra: (((ra / RAD) % 360) + 360) % 360, dec: dec / RAD };
+}

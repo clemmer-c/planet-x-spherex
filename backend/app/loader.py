@@ -14,10 +14,12 @@ from app.config import settings
 from app.irsa import irsa_get
 from app.services.cutout import CutoutError, build_cutout_url
 from app.services.fits_render import read_spherex_image, reproject_north_up, slim_cutout, wavelength_at
+from app.services.photometry import measure as measure_photometry
 
 # Bump when slim_cutout keeps different extensions, so older cache entries are ignored.
 # v2 (Sep 2026): also keeps WCS-WAVE, for the per-pixel wavelength.
-_CACHE_VERSION = "slim-v2"
+# v3 (Sep 2026): also keeps VARIANCE, for brightness error bars and difference-image noise.
+_CACHE_VERSION = "slim-v3"
 
 # At most this many cutouts are decoded / reprojected at once. Each 1 degree cutout briefly needs
 # ~30-40 MB of working memory, and a colour sequence asks for three bands per frame plus the
@@ -134,3 +136,24 @@ async def cutout_wavelength(request: Request, url: str, ra: float, dec: float, s
             return await asyncio.to_thread(wavelength_at, fits_bytes, ra, dec)
     except (OSError, ValueError, TypeError):
         return None
+
+
+async def cutout_photometry(
+    request: Request,
+    url: str,
+    ra: float,
+    dec: float,
+    size: float | None,
+    center_ra: float | None = None,
+    center_dec: float | None = None,
+) -> dict:
+    """Brightness at (ra, dec) in this image. The cutout fetched is the picture's own (centred on
+    center_ra/center_dec, default ra/dec), so measuring a frame already on screen is instant."""
+    cra = ra if center_ra is None else center_ra
+    cdec = dec if center_dec is None else center_dec
+    fits_bytes, _ = await fetch_cutout_bytes(request, url, cra, cdec, size, north_up=True)
+    try:
+        async with _decode_slot(request):
+            return await asyncio.to_thread(measure_photometry, fits_bytes, ra, dec)
+    except (OSError, KeyError, ValueError, TypeError) as exc:
+        raise HTTPException(502, f"Could not measure this image: {exc}") from exc

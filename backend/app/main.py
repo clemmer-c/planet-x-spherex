@@ -18,8 +18,9 @@ from fastapi.staticfiles import StaticFiles
 from app.config import settings
 from app.irsa import make_semaphore
 from app.loader import make_decode_limit
-from app.routers import color, cutouts, frames, objects
+from app.routers import changes, color, cutouts, flags, frames, known, objects
 from app.services.cache import DiskCache
+from app.services.flags import FlagStore
 from app.services.prewarm import warm_forever
 
 
@@ -34,6 +35,7 @@ async def lifespan(app: FastAPI):
     app.state.cache = DiskCache(settings.cache_dir, max_bytes=settings.cache_max_mb * 1024 * 1024)
     app.state.irsa_limit = make_semaphore()
     app.state.decode_limit = make_decode_limit()
+    app.state.flags = FlagStore(settings.database_url, settings.flags_sqlite_path)
     app.state.prewarm = {"state": "off" if not settings.prewarm else "starting"}
     warmer = asyncio.create_task(warm_forever(app)) if settings.prewarm else None
     yield
@@ -49,7 +51,7 @@ app = FastAPI(title="SPHEREx Star Gazing API", version="0.1.0", lifespan=lifespa
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)  # shrinks the JS/CSS/JSON; PNGs are already compressed
@@ -58,6 +60,9 @@ app.include_router(frames.router)
 app.include_router(cutouts.router)
 app.include_router(objects.router)
 app.include_router(color.router)
+app.include_router(known.router)
+app.include_router(changes.router)
+app.include_router(flags.router)
 
 
 @app.get("/api/health")

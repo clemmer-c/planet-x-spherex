@@ -10,22 +10,33 @@ The stretch functions only need numpy and Pillow. astropy is imported only when 
 import io
 
 import numpy as np
+
+# astropy logs an INFO line about SIP distortion terms for every SPHEREx header it reads
+# ("CTYPE is missing a -SIP suffix"). The terms are applied correctly; the message is noise.
+try:
+    from astropy import log as _astropy_log
+
+    _astropy_log.setLevel("WARNING")
+except ImportError:  # pragma: no cover
+    pass
 from PIL import Image
 
 STRETCHES = ("linear", "asinh", "log")
 
 
-KEEP_EXTENSIONS = ("IMAGE", "FLAGS", "ZODI")
+# VARIANCE is kept for the brightness error bars (services/photometry.py) and the noise level of
+# difference images (services/difference.py).
+KEEP_EXTENSIONS = ("IMAGE", "FLAGS", "VARIANCE", "ZODI")
 # The wavelength lookup table. Tiny (one row, a 9x9 grid), but without it we can't say which
 # wavelength a given pixel saw - see wavelength_at().
 KEEP_TABLES = ("WCS-WAVE",)
 
 
 def slim_cutout(fits_bytes: bytes) -> bytes:
-    """Keep only the extensions we use (IMAGE, FLAGS, ZODI, WCS-WAVE), for caching.
+    """Keep only the extensions we use (IMAGE, FLAGS, VARIANCE, ZODI, WCS-WAVE), for caching.
 
     An IRSA cutout is ~5.8 MB, and 83% of that is the PSF cube, which we never use. The slim
-    copy is ~0.5 MB with the IMAGE header (and its sky and wavelength coordinates) unchanged.
+    copy is ~0.7 MB with the IMAGE header (and its sky and wavelength coordinates) unchanged.
     """
     from astropy.io import fits
 
@@ -116,16 +127,17 @@ def defect_mask(flags: np.ndarray, header=None) -> np.ndarray:
     return (np.asarray(flags).astype(np.int64) & bits) != 0
 
 
-def fill_blank_pixels(data: np.ndarray, passes: int = 40, bright_pct: float = 99.0) -> np.ndarray:
+def fill_blank_pixels(data: np.ndarray, passes: int = 60, bright_pct: float = 99.0) -> np.ndarray:
     """Fill NaN pixels inside the image so they don't show up as black holes.
 
     Most NaNs inside a SPHEREx image are saturated pixels (flagged OVERFLOW) in the cores of bright
-    stars and nebulae, e.g. the Orion Nebula. A hole in a bright region is filled with the brightest
-    neighbour, so the core looks white; elsewhere with the neighbours' median. Each pass reaches one
-    pixel further in, and it stops as soon as nothing is left to fill, so `passes` only caps how wide
-    a core can be closed over: the Orion Nebula's is about 12 pixels across in a 0.25 degree cutout.
-    The black area outside the detector isn't touched here: it only appears later, when the cutout
-    is reprojected.
+    stars and nebulae, e.g. the Orion Nebula or Mira. A hole in a bright region is filled with the
+    brightest neighbour, so the core looks white; elsewhere with the neighbours' median.
+
+    Only holes enclosed by real sky are filled. A blank area that touches the edge of the cutout
+    (the part beyond the detector) is left alone: nothing was photographed there, and it only turns
+    black later, when the cutout is reprojected. Each pass fills the hole's rim one pixel deeper, so
+    `passes` caps how wide a core can be closed: Mira's is about 16 pixels across.
     """
     holes = ~np.isfinite(data)
     if not holes.any() or holes.all():
@@ -133,29 +145,49 @@ def fill_blank_pixels(data: np.ndarray, passes: int = 40, bright_pct: float = 99
     from numpy.lib.stride_tricks import sliding_window_view
     import warnings
 
+    enclosed = holes & ~touches_border(holes)
+    if not enclosed.any():
+        return data
     finite = data[~holes]
     bright = np.percentile(finite, bright_pct)
     out = np.where(holes, np.nan, data)
+    todo = enclosed.copy()
     for _ in range(passes):
-        holes = np.isnan(out)
-        if not holes.any():
+        if not todo.any():
             break
         windows = sliding_window_view(np.pad(out, 1, constant_values=np.nan), (3, 3))
-        ys, xs = np.nonzero(holes)
+        ys, xs = np.nonzero(todo)
         patch = windows[ys, xs].reshape(len(ys), 9)
-        # Only fill enclosed holes (at least 5 of 8 neighbours known). A large blank area, such as the
-        # part of a cutout beyond the detector edge, has at most 3 known neighbours along its
-        # border, so it is never eaten into.
-        enough = np.isfinite(patch).sum(axis=1) >= 5
-        if not enough.any():
+        known = np.isfinite(patch).sum(axis=1) >= 1
+        if not known.any():
             break
-        ys, xs, patch = ys[enough], xs[enough], patch[enough]
+        ys, xs, patch = ys[known], xs[known], patch[known]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             med = np.nanmedian(patch, axis=1)
             mx = np.nanmax(patch, axis=1)
         out[ys, xs] = np.where(med >= bright, mx, med)
+        todo[ys, xs] = False
     return out
+
+
+def touches_border(mask: np.ndarray) -> np.ndarray:
+    """The parts of `mask` connected (4-way) to the edge of the array: a flood fill from the border."""
+    if not mask.any():
+        return mask.copy()
+    outside = np.zeros_like(mask)
+    outside[0, :], outside[-1, :] = mask[0, :], mask[-1, :]
+    outside[:, 0], outside[:, -1] = mask[:, 0], mask[:, -1]
+    while True:
+        grown = outside.copy()
+        grown[1:, :] |= outside[:-1, :]
+        grown[:-1, :] |= outside[1:, :]
+        grown[:, 1:] |= outside[:, :-1]
+        grown[:, :-1] |= outside[:, 1:]
+        grown &= mask
+        if grown.sum() == outside.sum():
+            return grown
+        outside = grown
 
 
 def fill_from_neighbors(data: np.ndarray, mask: np.ndarray) -> np.ndarray:

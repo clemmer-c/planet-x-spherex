@@ -93,6 +93,27 @@ re-selecting; colour is the default view, from bands 5, 3 and 1.
 - [x] Sky map console error: survey tiles loaded from fixed CDS addresses instead of letting Aladin try
       IRSA's DSS2 mirror (no CORS header)
 
+## Judge review, section 5, items 1-4 (2026-09-25)
+
+Team decisions: flags stored in Neon Postgres (free); positions public at once, names/notes after
+approval; a candidate needs 3 frames on a steady straight path; Mira stays featured and its chart
+explains why it can't be measured.
+
+- [x] 1. Make changes jump out: "What changed" view (frame minus the usual sky from other visits;
+      orange brighter, blue fainter, per-frame noise model) and "Compare two" swipe between any two frames
+- [x] 2. What moved here: known asteroids/comets from SkyBoT labelled on every frame (ring + name when
+      likely visible) with a list linking to JPL; leftover spots matched to them, the rest shown as
+      "unexplained changes"
+- [x] 3. Public contributions: "Flag something that moved" (click the object in several frames or use
+      a yellow square), checked on the server (3 frames, straight steady path, moving, not a known
+      object via SkyBoT), stored in Postgres, public Discovery log tab, #admin moderation, rate limit,
+      honeypot
+- [x] 4. Stars and brown dwarfs: featured Barnard's Star (with its 1990s position on the sky map),
+      Luhman 16AB (band 5) and Mira; "Brightness over time" chart for any spot or object, points
+      coloured by wavelength, saturated frames marked, table view
+- [x] Saturated cores of any size filled (Mira's ~16 px core used to show as a black disc)
+- [x] `/api/frames` reuses the day-cached six-band image list
+
 ## Stretch
 
 - [ ] All-sky coverage map as a landing view

@@ -4,6 +4,7 @@ import ModeSwitch from "./components/ModeSwitch.jsx";
 import SkyViewer from "./components/SkyViewer.jsx";
 import SpotExplorer from "./components/SpotExplorer.jsx";
 import ObjectExplorer from "./components/ObjectExplorer.jsx";
+import DiscoveryLog from "./components/DiscoveryLog.jsx";
 import { DEFAULT_FIELD_DEG, FIELD_SIZES } from "./api/client.js";
 import { bandRangeLabel } from "./lib/bands.js";
 
@@ -23,7 +24,7 @@ const GROUPS = [
 ];
 
 export default function App() {
-  const [mode, setMode] = useState("spot"); // "spot" | "object"
+  const [mode, setMode] = useState(() => (window.location.hash === "#admin" ? "log" : "spot")); // "spot" | "object" | "log"
   const [aladin, setAladin] = useState(null);
   const [target, setTarget] = useState(null);
   const [band, setBand] = useState("color");
@@ -32,6 +33,36 @@ export default function App() {
   const [footprints, setFootprints] = useState([]);
   const [expanded, setExpanded] = useState(false);
   const [fieldDeg, setFieldDeg] = useState(DEFAULT_FIELD_DEG);
+  const [skyMarkers, setSkyMarkers] = useState([]);
+  const [highlightFlag, setHighlightFlag] = useState(null);
+
+  // "See it in the Discovery log" after sending a flag (components/FlagPanel.jsx).
+  useEffect(() => {
+    const open = (e) => {
+      setHighlightFlag(e.detail?.id ?? null);
+      setMode("log");
+    };
+    window.addEventListener("spherex:open-log", open);
+    return () => window.removeEventListener("spherex:open-log", open);
+  }, []);
+
+  // "Look at it" in the Discovery log: open the flagged patch of sky, with the marked positions on the map.
+  function openFlag(flag) {
+    const dates = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+    setBand(flag.band ?? "color");
+    setTarget({
+      ra: flag.center_ra,
+      dec: flag.center_dec,
+      label: flag.known_name || flag.target_label || "Flagged spot",
+      // Label the first and last marks only; the ones in between sit too close to read.
+      markers: flag.detections.map((d, i, all) => ({
+        ra: d.ra,
+        dec: d.dec,
+        label: i === 0 || i === all.length - 1 ? `Marked ${dates.format(new Date(d.time))} UTC` : "",
+      })),
+    });
+    setMode("spot");
+  }
 
   // Escape leaves the big map, the way any full-screen view should.
   useEffect(() => {
@@ -51,7 +82,9 @@ export default function App() {
     () =>
       mode === "spot"
         ? "Click to pick a spot, drag to move around. The box is the patch the images show."
-        : "The line is the object's path through SPHEREx's images.",
+        : mode === "object"
+          ? "The line is the object's path through SPHEREx's images."
+          : "Drag to move around the sky.",
     [mode],
   );
 
@@ -81,6 +114,7 @@ export default function App() {
               onPick={mode === "spot" ? setTarget : undefined}
               onReady={setAladin}
               overlay={mode === "object" ? skyOverlay : null}
+              markers={mode === "spot" ? skyMarkers : []}
               footprints={footprints}
               selection={selection}
               hint={hint}
@@ -90,7 +124,8 @@ export default function App() {
           </section>
 
           <section className="card panel reveal" style={{ "--delay": "160ms" }}>
-            <div className="controls">
+            {mode === "log" && <DiscoveryLog highlightId={highlightFlag} onOpen={openFlag} />}
+            <div className="controls" hidden={mode === "log"}>
               <label className="field field-wide">
                 <span className="field-label">Show in</span>
                 <select
@@ -133,9 +168,11 @@ export default function App() {
                 onTarget={setTarget}
                 aladin={aladin}
                 band={band}
+                setBand={setBand}
                 group={group}
                 size={fieldDeg}
                 onFootprints={mode === "spot" ? setFootprints : undefined}
+                onMarkers={setSkyMarkers}
               />
             </div>
             <div hidden={mode !== "object"}>

@@ -77,6 +77,17 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
   );
 
   const frames = view === "fixed" ? fixedFrames : follow.frames;
+  const objectTarget = useCallback((f) => ({ ra: f.object_ra, dec: f.object_dec }), []);
+  // In the follow view every frame is centred on a different patch of sky, so there's no single
+  // "usual sky" to compare against.
+  const changesAvailable = useMemo(
+    () =>
+      view === "fixed"
+        ? { ok: true }
+        : { ok: false, reason: "\u201cWhat changed\u201d compares one patch of sky over time: switch the view to \u201cFixed patch of sky\u201d to use it." },
+    [view],
+  );
+  const flagContext = useMemo(() => ({ mode: "object", targetLabel: follow.object?.name ?? null }), [follow.object]);
   const renderer = useMemo(() => rendererFor(band), [band]);
   const initialIndex = useMemo(() => {
     if (view === "fixed") return anchor ? closestFrameIndex(fixedFrames, anchor.time) : 0;
@@ -213,11 +224,15 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
           key={`${view}-${size}`}
           frames={frames}
           centerFor={view === "fixed" ? fixedCenter : followCenter}
+          targetFor={objectTarget}
           markerFor={view === "fixed" ? fixedMarker : followMarker}
           initialIndex={initialIndex}
           onIndexChange={setCurrent}
           details={details}
           renderer={renderer}
+          changesAvailable={changesAvailable}
+          flagContext={flagContext}
+          subject="the object's predicted position"
         />
       )}
       {!loading && frames.length > 0 && band === "color" && <ColorHint />}

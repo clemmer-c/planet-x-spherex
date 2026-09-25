@@ -49,6 +49,38 @@ to see progress, e.g. `{"state": "done", "items": {"pluto": "ok (6 frames)", ...
 minutes after each deploy (longer if IRSA is slow); until then the first click on a featured object
 waits for IRSA as before. Set `PREWARM=0` in Render's environment to turn it off.
 
+### 4. A database for visitors' flags (Neon, free)
+
+"Flag something that moved" and the Discovery log store flags in Postgres. Render's free server
+wipes its disk on every restart, so the database lives at Neon (free plan, no expiry; checked
+September 2026).
+
+1. Sign up at https://neon.com and open the console (https://console.neon.tech).
+2. **New Project**. Name: `spherex-star-gazing`. Region: pick one in the US (near Render's
+   default region, Oregon, `aws-us-west-2`, if offered). Keep the default Postgres version. **Create project**.
+3. Click **Connect**. Copy the connection string; it looks like
+   `postgresql://neondb_owner:...@ep-something.us-west-2.aws.neon.tech/neondb?sslmode=require`.
+4. In Render: the `spherex-star-gazing` service → **Environment** → set `DATABASE_URL` to that string → **Save**.
+   (The Blueprint lists `DATABASE_URL` but leaves the value for you to fill in, so it never sits in GitHub.)
+5. Also set `ADMIN_TOKEN` to a long random password you choose (for moderation, below). Save; Render redeploys.
+
+The app creates its one table (`flags`) by itself on first use. To check: open the site's
+`/api/flags` address; `"permanent": true` means flags are going to Neon.
+
+Neon's free databases pause when idle and wake on the next request, so the first flag after a
+quiet spell takes a second longer. That's all.
+
+### 5. Moderating the Discovery log
+
+Open the site with `#admin` at the end of the address (e.g.
+`https://spherex-star-gazing.onrender.com/#admin`), go to **Discovery log**, and enter the
+`ADMIN_TOKEN` at the bottom. For each flag you can:
+
+- **Approve note**: visitors' names and notes stay hidden until approved (positions, dates and
+  the automatic verdict are public straight away).
+- **Confirm / Reject**: overrides the automatic status after you've looked at the frames.
+- **Hide**: removes a flag from the public log (spam, duplicates).
+
 ## Good to know
 
 - **750 hours:** one always-on service uses about 720-744 hours a month, so keep it to this one free

@@ -14,3 +14,14 @@ services:
       # restarts, so this is only a speed-up, never needed for correctness.
       - key: CACHE_MAX_MB
         value: "400"
+      # Visitors' flags ("Flag something that moved", the Discovery log) need a database that
+      # survives restarts: paste a free Neon Postgres connection string here (docs/deploy.md).
+      # Without it the site still works, but flags are lost whenever the service restarts.
+      - key: DATABASE_URL
+        sync: false
+      # Secret for moderating the Discovery log (open the site with #admin). Set it yourself.
+      - key: ADMIN_TOKEN
+        sync: false
+      # Mixed into the hash of visitors' IP addresses used for the flags-per-hour limit.
+      - key: FLAG_SALT
+        generateValue: true

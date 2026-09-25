@@ -354,7 +354,7 @@ a {
 .mode-switch {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   padding: 4px;
   border-radius: 999px;
   background: var(--panel-strong);
@@ -389,7 +389,7 @@ a {
   top: 4px;
   bottom: 4px;
   left: 4px;
-  width: calc(50% - 4px);
+  width: calc((100% - 8px) / 3);
   border-radius: 999px;
   background: var(--lime);
   box-shadow: 0 6px 20px -6px var(--glow);
@@ -398,6 +398,10 @@ a {
 
 .mode-switch-thumb[data-mode="object"] {
   transform: translateX(100%);
+}
+
+.mode-switch-thumb[data-mode="log"] {
+  transform: translateX(200%);
 }
 
 /* ---------- Form controls ---------- */
@@ -861,7 +865,8 @@ select:focus-visible,
   opacity: 1;
 }
 
-.frame-marker {
+.frame-marker,
+.frame-annotations {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -870,14 +875,16 @@ select:focus-visible,
   overflow: visible;
 }
 
-.frame-marker .ring {
+.frame-marker .ring,
+.frame-annotations .ring {
   fill: none;
   stroke: var(--lime);
   stroke-width: 0.7;
   filter: drop-shadow(0 0 1.5px rgba(161, 205, 63, 0.9));
 }
 
-.frame-marker .ring-pulse {
+.frame-marker .ring-pulse,
+.frame-annotations .ring-pulse {
   fill: none;
   stroke: var(--lime);
   stroke-width: 0.5;
@@ -1393,11 +1400,13 @@ select:focus-visible,
   }
 
   .starfield-layer,
-  .frame-marker .ring-pulse {
+  .frame-marker .ring-pulse,
+  .frame-annotations .ring-pulse {
     animation: none !important;
   }
 
-  .frame-marker .ring-pulse {
+  .frame-marker .ring-pulse,
+  .frame-annotations .ring-pulse {
     display: none;
   }
 }
@@ -1454,4 +1463,695 @@ select:focus-visible,
   .object-details dd {
     margin-bottom: 8px;
   }
+}
+
+/* ---------- What changed, known objects, flags, brightness (update 5) ---------- */
+
+.btn-small {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.button-row .btn-ghost,
+.flag-panel .btn-ghost,
+.log-entry .btn-ghost,
+.lightcurve .btn-ghost,
+.admin-panel .btn-ghost,
+.frame-error .btn-ghost {
+  margin-top: 0;
+}
+
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--lime);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-button:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.check input {
+  accent-color: var(--lime);
+  width: 15px;
+  height: 15px;
+}
+
+/* Picture / What changed / Compare two */
+.view-switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(0, 29, 22, 0.45);
+}
+
+.view-switch button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 13px var(--font-text);
+  padding: 8px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease),
+    color 200ms var(--ease);
+}
+
+.view-switch button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.view-switch button[aria-checked="true"] {
+  background: var(--lime);
+  color: var(--forest);
+}
+
+.view-switch button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.view-switch button:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+/* Things drawn on the picture */
+.frame-annotations .known circle {
+  fill: none;
+  stroke: #ffb35c;
+  stroke-width: 0.45;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
+.frame-annotations .known text {
+  fill: #ffe2b8;
+  font: 600 2.6px var(--font-text);
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.85);
+  stroke-width: 0.7px;
+}
+
+.frame-annotations .known-faint {
+  fill: none;
+  stroke: rgba(255, 179, 92, 0.55);
+  stroke-width: 0.3;
+  stroke-dasharray: 0.8 0.8;
+}
+
+.frame-annotations .spot {
+  fill: rgba(242, 216, 87, 0.08);
+  stroke: #f2d857;
+  stroke-width: 0.4;
+  stroke-dasharray: 1 0.7;
+}
+
+.frame-annotations .spot.is-clickable {
+  pointer-events: all;
+  cursor: crosshair;
+}
+
+.frame-annotations .mark-path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 0.3;
+  stroke-dasharray: 1 1;
+}
+
+.frame-annotations .mark-other {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 0.35;
+}
+
+.frame-annotations .mark-here circle,
+.frame-annotations .mark-here path {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 0.5;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 1));
+}
+
+.frame-image.is-flagging {
+  cursor: crosshair;
+}
+
+.frame-image.is-flagging::after {
+  content: "Click the moving thing";
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  translate: -50% 0;
+  font: 600 12px var(--font-text);
+  color: var(--forest);
+  background: #ffffff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* Compare two: a divider you drag across the picture */
+.frame-image img.frame-compare {
+  position: absolute;
+  inset: 0;
+}
+
+.compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  translate: -1px 0;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.compare-tag {
+  position: absolute;
+  top: 10px;
+  font: 600 11px var(--font-text);
+  color: var(--text);
+  pointer-events: none;
+}
+
+.compare-left {
+  left: 10px;
+}
+
+.compare-right {
+  right: 58px;
+}
+
+.compare-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.frame-image:has(.compare-range:focus-visible) .compare-divider {
+  outline: 2px solid var(--lime);
+}
+
+.compare-pick {
+  gap: 6px;
+}
+
+/* What changed: key and findings */
+.changes-panel,
+.known-panel,
+.flag-panel,
+.lightcurve,
+.flag-result {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 29, 22, 0.35);
+}
+
+.changes-panel p,
+.known-panel p,
+.flag-panel p,
+.lightcurve p,
+.flag-result p {
+  margin: 0;
+}
+
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 13px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.legend-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  flex: 0 0 auto;
+}
+
+.swatch-brighter {
+  background: rgb(255, 158, 44);
+}
+
+.swatch-fainter {
+  background: rgb(64, 156, 255);
+}
+
+.swatch-spot {
+  border: 1.5px dashed #f2d857;
+  border-radius: 2px;
+}
+
+/* Known objects list */
+.known-panel summary,
+.lightcurve summary,
+.lc-table summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.known-panel summary:focus-visible,
+.lightcurve summary:focus-visible,
+.lc-table summary:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.known-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.known-list li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.known-list a {
+  color: var(--pale);
+}
+
+.known-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid #ffb35c;
+  translate: 0 1px;
+}
+
+.known-dot.is-faint {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+/* Flag something that moved */
+.flag-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.flag-intro svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.flag-panel.is-open {
+  border-color: var(--line-strong);
+}
+
+.flag-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  color: var(--text);
+}
+
+.mark-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.mark-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+
+.mark-list li.is-current {
+  font-weight: 600;
+}
+
+.flag-fields {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 10px;
+}
+
+.flag-fields textarea {
+  font: 14px var(--font-text);
+  color: var(--text);
+  background: rgba(0, 29, 22, 0.6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  resize: vertical;
+}
+
+.flag-fields textarea:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+
+.trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.flag-panel .btn-primary {
+  justify-self: start;
+}
+
+/* Status chips (flags) */
+.status-chip {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font: 600 12px var(--font-text);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  background: rgba(0, 29, 22, 0.6);
+  white-space: nowrap;
+}
+
+.status-chip.status-candidate {
+  background: #f2d857;
+  border-color: #f2d857;
+  color: #1c1a05;
+}
+
+.status-chip.status-confirmed {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: var(--forest);
+}
+
+.status-chip.status-known {
+  border-color: #ffb35c;
+  color: #ffe2b8;
+}
+
+.status-chip.status-rejected {
+  opacity: 0.7;
+  text-decoration: line-through;
+}
+
+/* Brightness over time */
+.lightcurve-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lightcurve-chart {
+  position: relative;
+  overflow: hidden;
+}
+
+.lightcurve-chart svg {
+  display: block;
+  max-width: 100%;
+}
+
+.lc-grid line {
+  stroke: rgba(204, 229, 143, 0.12);
+  stroke-width: 1;
+}
+
+.lc-grid text,
+.lc-xtick,
+.lc-axis-title,
+.lc-note {
+  fill: var(--muted);
+  font: 11px var(--font-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-baseline {
+  stroke: rgba(204, 229, 143, 0.3);
+  stroke-width: 1;
+}
+
+.lc-point line {
+  stroke: rgba(233, 242, 228, 0.45);
+  stroke-width: 1.5;
+}
+
+.lc-point circle {
+  stroke: #062b22;
+  stroke-width: 2;
+  cursor: pointer;
+}
+
+.lc-point.is-current circle {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+}
+
+.lc-point.is-hover circle {
+  stroke: var(--pale);
+}
+
+.lc-saturated {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+.lc-saturated.is-current {
+  stroke: #ffffff;
+}
+
+.lc-tooltip {
+  position: absolute;
+  display: grid;
+  gap: 2px;
+  min-width: 170px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 20, 15, 0.94);
+  border: 1px solid var(--line-strong);
+  font-size: 12px;
+  color: var(--text);
+  pointer-events: none;
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.9);
+}
+
+.lc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-ramp {
+  width: 110px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+.lc-table table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-table th,
+.lc-table td {
+  text-align: left;
+  padding: 4px 8px 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.lc-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Discovery log */
+.discovery-log {
+  display: grid;
+  gap: 16px;
+}
+
+.log-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.log-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.log-toolbar .speed {
+  margin-left: 0;
+}
+
+.log-toolbar .btn-ghost {
+  margin-top: 0;
+}
+
+.log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.log-entry {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 29, 22, 0.35);
+}
+
+.log-entry.is-highlight {
+  border-color: var(--lime);
+  box-shadow: 0 0 0 1px var(--lime);
+}
+
+.log-entry p {
+  margin: 0;
+}
+
+.log-entry .btn {
+  justify-self: start;
+}
+
+.log-entry-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+
+.log-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--pale);
+}
+
+.log-note {
+  color: var(--text);
+  font-style: italic;
+}
+
+.admin-panel {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.admin-panel h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  color: var(--pale);
+}
+
+.admin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.admin-list p {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .flag-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .mode-switch button {
+    padding: 10px 4px;
+    font-size: 12px;
+  }
+
+  .view-switch button {
+    font-size: 12px;
+    padding: 8px 4px;
+  }
+}
+
+.log-toolbar .speed {
+  flex-wrap: wrap;
+  border-radius: 14px;
+  max-width: 100%;
+}
+
+.log-entry,
+.discovery-log {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.log-title .small {
+  font-family: var(--font-text);
+  font-size: 12px;
 }

@@ -3,14 +3,15 @@
 GET /api/cutout.png  a small PNG of one SPHEREx image around a sky position
 GET /api/scale       display limits (vmin/vmax) from one cutout, to reuse for a whole sequence
 GET /api/frame-info  the wavelength one image actually saw at the spot (see models.FrameInfo)
+GET /api/photometry  how bright the target is in one image (see services/photometry.py)
 """
 
 import asyncio
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
-from app.loader import cutout_wavelength, load_cutout
-from app.models import FrameInfo, Scale
+from app.loader import cutout_photometry, cutout_wavelength, load_cutout
+from app.models import FrameInfo, Photometry, Scale
 from app.services.fits_render import STRETCHES, auto_limits, stretch_to_uint8, to_png
 
 router = APIRouter(prefix="/api", tags=["cutouts"])
@@ -68,3 +69,16 @@ async def frame_info(
         return FrameInfo()
     wave, width = measured
     return FrameInfo(wavelength_um=round(wave, 4), bandwidth_um=round(width, 4))
+
+
+@router.get("/photometry", response_model=Photometry)
+async def photometry(
+    request: Request,
+    url: str = Query(..., description="access_url of a frame"),
+    ra: float = Query(..., ge=0, lt=360, description="Where to measure"),
+    dec: float = Query(..., ge=-90, le=90),
+    cra: float | None = Query(None, ge=0, lt=360, description="Centre of the picture's cutout (default: ra)"),
+    cdec: float | None = Query(None, ge=-90, le=90, description="Centre of the picture's cutout (default: dec)"),
+    size: float | None = Query(None, gt=0, description="Width of the picture's cutout, degrees"),
+):
+    return Photometry(**await cutout_photometry(request, url, ra, dec, size, cra, cdec))

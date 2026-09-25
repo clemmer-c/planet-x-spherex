@@ -6,12 +6,27 @@ import SearchProgress from "./SearchProgress.jsx";
 import useFrames from "../hooks/useFrames.js";
 import { formatRaDec } from "../lib/coords.js";
 import { rendererFor } from "../lib/renderers.js";
+import featuredSpots from "../data/featuredSpots.js";
 
 // "Spot on the sky" mode: every SPHEREx image of one fixed position, in time order.
-export default function SpotExplorer({ target, onTarget, aladin, band, group, size, onFootprints }) {
+//
+// target: { ra, dec, label, featuredId? }. A featured spot (data/featuredSpots.js) also picks the
+// band, the starting view, whether the brightness chart opens, and markers for the sky map.
+export default function SpotExplorer({ target, onTarget, aladin, band, setBand, group, size, onFootprints, onMarkers }) {
   const { frames, totalFrames, loading, error } = useFrames(target, band, group);
   const centerFor = useCallback(() => ({ ra: target.ra, dec: target.dec, size }), [target, size]);
   const renderer = useMemo(() => rendererFor(band), [band]);
+  const preset = featuredSpots.find((f) => f.id === target?.featuredId) ?? null;
+  const flagContext = useMemo(() => ({ mode: "spot", targetLabel: target?.label ?? null }), [target]);
+
+  function pick(f) {
+    setBand?.(f.band);
+    onTarget({ ...f.target, featuredId: f.id });
+  }
+
+  useEffect(() => {
+    onMarkers?.(preset?.markers ?? target?.markers ?? []);
+  }, [preset, target, onMarkers]);
 
   // Outline every image on the sky map, the way IRSA's viewer shows its coverage.
   useEffect(() => {
@@ -21,6 +36,26 @@ export default function SpotExplorer({ target, onTarget, aladin, band, group, si
   return (
     <div className="explorer spot-explorer">
       <SearchBar aladin={aladin} onTarget={onTarget} />
+
+      <div className="featured" role="group" aria-label="Featured stars">
+        <p className="field-label">Featured stars</p>
+        <ul>
+          {featuredSpots.map((f, i) => (
+            <li key={f.id} className="reveal" style={{ "--delay": `${200 + i * 60}ms` }}>
+              <button
+                type="button"
+                className="feature-chip"
+                aria-pressed={preset?.id === f.id}
+                onClick={() => pick(f)}
+                title={f.blurb}
+              >
+                <span className="feature-name">{f.label}</span>
+                <span className="feature-kind">{f.kind}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       {!target && (
         <div className="empty-state">
@@ -35,6 +70,7 @@ export default function SpotExplorer({ target, onTarget, aladin, band, group, si
       {target && (
         <div className="result-heading" key={`${target.ra},${target.dec}`}>
           <h2>{target.label || "Selected spot"}</h2>
+          {preset && <p className="blurb">{preset.blurb}</p>}
           <p className="muted">
             {formatRaDec(target)}
             {!loading && !error && frames.length > 0 && ` · showing ${frames.length} of ${totalFrames} images`}
@@ -60,7 +96,16 @@ export default function SpotExplorer({ target, onTarget, aladin, band, group, si
         <p className="muted">SPHEREx hasn't released any images of this spot in this band yet.</p>
       )}
       {target && frames.length > 0 && (
-        <FramePlayer key={size} frames={frames} centerFor={centerFor} renderer={renderer} />
+        <FramePlayer
+          key={`${size}-${target.featuredId ?? ""}`}
+          frames={frames}
+          centerFor={centerFor}
+          renderer={renderer}
+          initialView={preset?.view ?? "picture"}
+          lightCurveOpen={Boolean(preset?.lightCurve)}
+          flagContext={flagContext}
+          subject="the centre of the picture"
+        />
       )}
       {target && frames.length > 0 && band === "color" && <ColorHint />}
       {target && frames.length > 0 && <CosmicRayHint />}

@@ -26,7 +26,8 @@ planet-x-spherex/
 │   │   ├── config.py     settings read from environment variables
 │   │   ├── models.py     response shapes (Frame, FrameList)
 │   │   ├── routers/      HTTP endpoints: /api/frames, /api/cutout.png, /api/color.png, /api/objects/frames,
-│   │   │                 /api/frame-info, /api/color/info
+│   │   │                 /api/frame-info, /api/color/info, /api/photometry, /api/known,
+│   │   │                 /api/reference, /api/diff.png, /api/changes, /api/flags
 │   │   ├── irsa.py       all IRSA requests: concurrency cap and retries
 │   │   ├── loader.py     fetch one cutout, cache it, turn it into an image array
 │   │   └── services/     pure logic: SIA, MOST, grouping, colour, FITS rendering, cache

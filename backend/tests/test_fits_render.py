@@ -111,6 +111,27 @@ class BlankPixelTest(unittest.TestCase):
         self.assertFalse(np.isnan(out).any())
         self.assertEqual(out[5, 5], 100.0)
 
+    def test_wide_round_core_is_filled(self):
+        # Like Mira: a saturated core ~16 px across. Its rim pixels have only 3 known neighbours,
+        # which the old rule (at least 5) never filled, leaving a black disc.
+        from app.services.fits_render import fill_blank_pixels
+
+        yy, xx = np.mgrid[0:40, 0:40]
+        r = np.hypot(xx - 20, yy - 20)
+        data = np.where(r < 14, 200.0, 1.0)
+        data[r < 8] = np.nan
+        out = fill_blank_pixels(data)
+        self.assertFalse(np.isnan(out).any())
+        self.assertEqual(out[20, 20], 200.0)
+
+    def test_hole_touching_the_edge_is_not_filled_even_if_small(self):
+        from app.services.fits_render import fill_blank_pixels
+
+        data = np.ones((10, 10))
+        data[0:2, 4:6] = np.nan  # runs off the top edge
+        out = fill_blank_pixels(data)
+        self.assertTrue(np.isnan(out[0:2, 4:6]).all())
+
     def test_all_nan_left_alone(self):
         from app.services.fits_render import fill_blank_pixels
 
@@ -216,7 +237,7 @@ class SlimTest(unittest.TestCase):
         hdul.writeto(buf)
         slim = slim_cutout(buf.getvalue())
         with fits.open(io.BytesIO(slim)) as out:
-            self.assertEqual([h.name for h in out], ["PRIMARY", "IMAGE", "FLAGS", "ZODI"])
+            self.assertEqual([h.name for h in out], ["PRIMARY", "IMAGE", "FLAGS", "ZODI"])  # no VARIANCE given
         a, _ = read_spherex_image(buf.getvalue())
         b, _ = read_spherex_image(slim)
         self.assertTrue(np.array_equal(a, b))

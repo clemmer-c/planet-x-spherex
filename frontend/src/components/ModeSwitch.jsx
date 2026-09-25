@@ -1,7 +1,8 @@
-// Segmented control: "Spot on the sky" or "Comet or asteroid".
+// Segmented control: "Spot on the sky", "Comet or asteroid" or the "Discovery log".
 const MODES = [
   { value: "spot", label: "Spot on the sky" },
   { value: "object", label: "Comet or asteroid" },
+  { value: "log", label: "Discovery log" },
 ];
 
 export default function ModeSwitch({ mode, onChange }) {

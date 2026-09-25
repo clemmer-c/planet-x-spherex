@@ -24,6 +24,13 @@ Interactive API docs: http://localhost:8000/docs
 | `GET /api/cutout.png?url=&ra=&dec=&size=&stretch=&vmin=&vmax=&subtract_zodi=&north_up=` | PNG cutout of one image, north up. 404 if the image doesn't actually cover the target | done, tested on live IRSA |
 | `GET /api/frame-info?url=&ra=&dec=&size=` | The exact wavelength (and slice width) one image saw at the spot, read from its WCS-WAVE table. Reuses the picture's cached cutout | done, tested on live IRSA |
 | `GET /api/color/info?ra=&dec=&mjd=&bands=&size=` | For one colour frame: each channel's band, date and exact wavelength, and the hours between the three exposures | done, tested on live IRSA |
+| `GET /api/photometry?url=&ra=&dec=&cra=&cdec=&size=` | Brightness at (ra, dec) in one image: flux (mJy), error, AB magnitude, wavelength, or `saturated` | done, tested on live IRSA |
+| `GET /api/known?ra=&dec=&mjd=&size=` | Known asteroids, comets and planets in a picture (SkyBoT), with picture positions and JPL links | done, tested live |
+| `GET /api/reference?ra=&dec=&band=&size=` | Gather the "usual sky" of a spot from up to 25 frames over every visit | done, tested on live IRSA |
+| `GET /api/diff.png?url=&ra=&dec=&mjd=&ref=&size=` | One frame minus the usual sky: orange brighter, blue fainter | done, tested on live IRSA |
+| `GET /api/changes?url=&ra=&dec=&mjd=&ref=&size=` | Leftover spots in one frame, matched against known objects | done, tested live |
+| `POST /api/flags`, `GET /api/flags`, `GET /api/flags/{id}` | Visitors' flags and the public Discovery log | done |
+| `GET /api/flags/admin/all`, `POST /api/flags/{id}/moderate` | Moderation (header `X-Admin-Token`) | done |
 | `GET /api/prewarm` | Progress of the background cache warm-up of the featured objects (see `app/services/prewarm.py`) | done |
 | `GET /api/objects/frames?name=\|naif_id=&band=&group=` | SPHEREx images of a comet, asteroid or planet (IRSA MOST), each with the object's predicted position, distance from Sun and Earth, and predicted brightness. 409 with `matches` when a name is ambiguous, 404 when unknown, 504 when MOST doesn't answer in time | done, tested on live IRSA |
 

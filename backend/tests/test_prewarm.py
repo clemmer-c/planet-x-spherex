@@ -35,6 +35,29 @@ class FeaturedListTest(unittest.TestCase):
         self.assertEqual(frontend, prewarm.FEATURED)
 
 
+SPOTS_JS = FEATURED_JS.parent / "featuredSpots.js"
+
+
+class FeaturedSpotsTest(unittest.TestCase):
+    @unittest.skipUnless(SPOTS_JS.exists(), "frontend source not present")
+    def test_matches_the_frontend_list(self):
+        text = SPOTS_JS.read_text()
+        body = text[text.index("const featuredSpots") :]
+        frontend = []
+        for block in re.split(r"\n  \{", body)[1:]:
+            target = re.search(r"target:\s*\{\s*ra:\s*([-\d.]+),\s*dec:\s*([-\d.]+)", block)
+            band = re.search(r"\bband:\s*(\"color\"|\d)", block).group(1).strip('"')
+            frontend.append(
+                {
+                    "id": re.search(r'id:\s*"([^"]+)"', block).group(1),
+                    "ra": float(target.group(1)),
+                    "dec": float(target.group(2)),
+                    "band": band if band == "color" else int(band),
+                }
+            )
+        self.assertEqual(frontend, prewarm.FEATURED_SPOTS)
+
+
 class GeometryTest(unittest.TestCase):
     def setUp(self):
         self.frames = [
@@ -90,7 +113,7 @@ class WarmOnceTest(unittest.TestCase):
             app.state.cache = DiskCache(tmp)
             app.state.irsa_limit = make_semaphore()
             one = [dict(prewarm.FEATURED[0])]  # 3I/ATLAS, fixed view
-            with mock.patch.object(prewarm, "FEATURED", one):
+            with mock.patch.object(prewarm, "FEATURED", one), mock.patch.object(prewarm, "FEATURED_SPOTS", []):
                 status = asyncio.run(prewarm.warm_once(app))
             self.assertTrue(status["3i-atlas"].startswith("ok"), status)
             most_calls = [c for c in fake.calls if "MOST" in c]
@@ -109,9 +132,10 @@ class WarmOnceTest(unittest.TestCase):
             app.state.http = Broken()
             app.state.cache = DiskCache(tmp)
             app.state.irsa_limit = make_semaphore()
-            with mock.patch.object(prewarm, "FEATURED", [dict(prewarm.FEATURED[1])]):
+            with mock.patch.object(prewarm, "FEATURED", [dict(prewarm.FEATURED[1])]), mock.patch.object(prewarm, "FEATURED_SPOTS", prewarm.FEATURED_SPOTS[:1]):
                 status = asyncio.run(prewarm.warm_once(app))
             self.assertTrue(status["pluto"].startswith("failed"), status)
+            self.assertTrue(status["barnard"].startswith("failed"), status)
 
 
 if __name__ == "__main__":

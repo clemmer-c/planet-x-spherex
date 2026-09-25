@@ -89,6 +89,43 @@ API now answers 504 with a plain explanation, the site shows a progress bar that
 running long, and the featured objects are fetched in the background at startup and every 12 hours
 (retrying every 15 minutes after a failure), so they stay available from the cache through an outage.
 
+## Known asteroids and comets (SkyBoT)
+
+`/api/known` asks IMCCE's SkyBoT cone search (https://ssp.imcce.fr/webservices/skybot/) which known
+solar-system bodies were in a picture at the middle of its exposure: JSON, one row per object with
+position, class, V magnitude, motion and position error; HTTP 204 when nothing is there. Checked
+September 2026: Ceres came back 0.3 arcsec from MOST's position for the same SPHEREx frame.
+
+- Positions are geocentric (`-loc=500`); SPHEREx's 700 km orbit shifts nearby objects slightly, so
+  matches allow 3 px of slack.
+- SkyBoT sometimes answers 204 ("nothing here") for a field that does hold objects, e.g. when several
+  frames are asked at once. Empty answers are asked twice and remembered for an hour only.
+- Detection limit, tested on two ecliptic fields (band 1): asteroids of V 14 and 16 showed up clearly in
+  difference images; V 18-19.5 did not. So V <= 17 is labelled "likely visible" and only V <= 19 is
+  used to explain leftover spots.
+
+## Brightness (photometry)
+
+`/api/photometry` sums the light within 2.5 px of the target, minus the sky level in a 5-9 px ring
+(sigma-clipped), with error bars from the VARIANCE extension; edge pixels count by their share of
+area. No aperture correction (a few percent in the PSF's far wings is left out the same way every
+time). Stars brighter than roughly 150 mJy in band 2 overflow the detector (FLAGS bit OVERFLOW) and
+are reported as "too bright to measure" rather than as a number that is too low: Mira overflows in
+every band, Barnard's Star partly. Every frame sees the target at a slightly different wavelength,
+so the light curve colours each point by wavelength: a Mira-type star measured 47 mJy at 1.11 um and
+86 mJy at 1.63 um within days of each other.
+
+## What changed (difference images)
+
+`/api/reference` stacks up to 25 frames of the spot (one per planning period, spread over every sky
+pass, 15 for 1 degree fields), each scaled to a first-guess median. For each frame, `/api/diff.png`
+and `/api/changes` subtract the median of the frames from *other visits* (more than 10 days away),
+so an object crossing during this visit leaves no trace in the reference. Each frame is matched to
+the reference with a robust gain + offset fit first. The expected noise includes a share of each
+star's brightness (typically 5-15%), measured per frame, because SPHEREx's large pixels and
+changing wavelength leave small leftovers on every star. Tested on Ceres (a clean orange spot, stars
+gone) and two ecliptic fields; single-frame "unexplained" spots at 7 sigma are mostly cosmic rays.
+
 ## Credit (required)
 
 "This publication makes use of data products from the Spectro-Photometer for the History of the Universe,

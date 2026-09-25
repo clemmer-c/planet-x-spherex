@@ -104,3 +104,64 @@ class ChannelInfo(FrameInfo):
 class ColorInfo(BaseModel):
     channels: list[ChannelInfo]  # red, green, blue
     span_hours: float | None = None  # time between the earliest and latest of the three images
+
+
+class Photometry(FrameInfo):
+    """How bright the target is in one image (services/photometry.py)."""
+
+    status: str  # "ok", "saturated" (too bright to measure) or "off_image"
+    flux_mjy: float | None = None  # flux density, millijanskys
+    err_mjy: float | None = None
+    ab_mag: float | None = None  # the same brightness as an AB magnitude
+
+
+class KnownObject(BaseModel):
+    """A known solar-system body inside a picture (services/known.py)."""
+
+    name: str  # e.g. "(1) Ceres"
+    number: int | None = None
+    kind: str  # e.g. "Main-belt asteroid", "Comet"
+    ra: float
+    dec: float
+    x: float  # position in the picture, fraction of its width from the left
+    y: float  # ... and of its height from the top
+    vmag: float | None = None  # predicted visible brightness
+    likely_visible: bool = False  # bright enough that SPHEREx probably shows it (rough guide)
+    rate_arcsec_per_hour: float | None = None
+    distance_au: float | None = None
+    position_error_arcsec: float | None = None
+    link: str
+
+
+class KnownObjects(BaseModel):
+    objects: list[KnownObject]
+    source: str
+
+
+class Reference(BaseModel):
+    """The frames the "usual sky" of a spot is made from, used by /api/diff.png and /api/changes."""
+
+    ref_id: str
+    frames_used: int
+    passes: int  # roughly how many separate visits (~6 months apart) they span
+
+
+class ChangeSpot(BaseModel):
+    """A spot brighter than usual in one frame's difference image."""
+
+    x: float  # fraction of the picture width from the left
+    y: float  # fraction of the height from the top
+    ra: float
+    dec: float
+    snr: float  # how many times stronger than the noise
+    on_star: bool  # sits on a bright star: probably that star not cancelling perfectly
+    sharp: bool  # nearly all in one pixel, like a cosmic-ray hit
+    match: str | None = None  # the known object it matches, if any
+    unexplained: bool  # not a known object and not on a star: worth a closer look
+
+
+class ChangeReport(BaseModel):
+    residuals: list[ChangeSpot]
+    known: list[KnownObject]
+    known_error: str | None = None  # set if SkyBoT couldn't be reached
+    reference_kind: str  # "other visits", "same visit" or "all" (services/difference.reference_for)

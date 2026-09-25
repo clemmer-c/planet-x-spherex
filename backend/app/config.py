@@ -35,6 +35,18 @@ class Settings:
     # cache instead of waiting up to a minute for IRSA. Set PREWARM=0 to turn off (tests do).
     prewarm: bool = os.getenv("PREWARM", "1") not in ("0", "false", "False", "")
     prewarm_interval_s: float = float(os.getenv("PREWARM_INTERVAL_S", str(12 * 3600)))
+    # Visitors' flags (routers/flags.py). DATABASE_URL: a Postgres connection string (e.g. a free
+    # Neon database, see docs/deploy.md). Without it, flags go to a local SQLite file, which is
+    # fine for development but wiped on every deploy on Render's free plan.
+    database_url: str | None = os.getenv("DATABASE_URL") or None
+    flags_sqlite_path: str = os.getenv("FLAGS_SQLITE_PATH", ".data/flags.sqlite3")
+    # Secret for approving notes and marking flags confirmed/rejected. Moderation is off if unset.
+    admin_token: str | None = os.getenv("ADMIN_TOKEN") or None
+    # Mixed into the hash of visitors' IP addresses (used only to limit flags per hour; the address
+    # itself is never stored).
+    flag_salt: str = os.getenv("FLAG_SALT", "spherex-star-gazing")
+    flags_per_hour: int = int(os.getenv("FLAGS_PER_HOUR", "12"))
+    skybot_timeout_s: float = float(os.getenv("SKYBOT_TIMEOUT_S", "40"))
     cors_origins: list[str] = field(default_factory=lambda: _list("CORS_ORIGINS", "http://localhost:5173"))
 
     @property

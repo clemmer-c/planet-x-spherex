@@ -24,8 +24,23 @@ def expected_wavelength(det_y: float) -> float:
     return W_MIN + (W_MAX - W_MIN) * (det_y - 1) / 2039
 
 
-def make_cutout(ra: float, dec: float, n: int = 40, crpix_w=(-1000.0, -500.0), with_table: bool = True) -> bytes:
-    """FITS bytes shaped like an IRSA SPHEREx cutout centred on (ra, dec)."""
+def make_cutout(
+    ra: float,
+    dec: float,
+    n: int = 40,
+    crpix_w=(-1000.0, -500.0),
+    with_table: bool = True,
+    image: np.ndarray | None = None,
+    variance: np.ndarray | None = None,
+    flags: np.ndarray | None = None,
+) -> bytes:
+    """FITS bytes shaped like an IRSA SPHEREx cutout centred on (ra, dec).
+
+    `image` (MJy/sr, before the ZODI of 1.0 is subtracted), `variance` and `flags` default to a
+    flat sky. Shared by other tests (photometry, difference images).
+    """
+    if image is not None:
+        n = image.shape[0]
     from astropy.io import fits
     from astropy.wcs import WCS
 
@@ -61,8 +76,11 @@ def make_cutout(ra: float, dec: float, n: int = 40, crpix_w=(-1000.0, -500.0), w
 
     hdus = [
         fits.PrimaryHDU(),
-        fits.ImageHDU(np.full((n, n), 5.0, np.float32), header=header, name="IMAGE"),
-        fits.ImageHDU(np.zeros((n, n), np.int32), name="FLAGS"),
+        fits.ImageHDU(
+            (np.full((n, n), 5.0) if image is None else image).astype(np.float32), header=header, name="IMAGE"
+        ),
+        fits.ImageHDU((np.zeros((n, n)) if flags is None else flags).astype(np.int32), name="FLAGS"),
+        fits.ImageHDU((np.full((n, n), 0.01) if variance is None else variance).astype(np.float32), name="VARIANCE"),
         fits.ImageHDU(np.ones((n, n), np.float32), name="ZODI"),
         fits.ImageHDU(np.zeros((4, 5, 5), np.float32), name="PSF"),
     ]
@@ -111,7 +129,7 @@ class WavelengthAtTest(unittest.TestCase):
         raw = make_cutout(83.82, -5.39)
         slim = slim_cutout(raw)
         with fits.open(io.BytesIO(slim)) as out:
-            self.assertEqual([h.name for h in out], ["PRIMARY", "IMAGE", "FLAGS", "ZODI", "WCS-WAVE"])
+            self.assertEqual([h.name for h in out], ["PRIMARY", "IMAGE", "FLAGS", "VARIANCE", "ZODI", "WCS-WAVE"])
         self.assertEqual(wavelength_at(raw, 83.82, -5.39), wavelength_at(slim, 83.82, -5.39))
         a, _ = read_spherex_image(raw)
         b, _ = read_spherex_image(slim)

@@ -26,7 +26,7 @@ router = APIRouter(prefix="/api", tags=["color"])
 _SEARCH_RADIUS_DEG = 0.01
 
 
-async def _frames_all_bands(request: Request, ra: float, dec: float) -> list[dict]:
+async def frames_all_bands(request: Request, ra: float, dec: float) -> list[dict]:
     """Every SPHEREx image covering (ra, dec), any band. Cached for a day: a colour sequence
     asks for the same list once per frame, and new SPHEREx data arrives weekly."""
     params = build_sia_params(
@@ -56,7 +56,7 @@ async def _load_channels(
     subtract_zodi: bool,
 ):
     """Image arrays for the three channels (red, green, blue). Missing ones come back as None."""
-    frames = await _frames_all_bands(request, ra, dec)
+    frames = await frames_all_bands(request, ra, dec)
     chosen = pick_band_frames(frames, mjd, bands, max_gap_days=settings.color_max_gap_days, ra=ra, dec=dec)
     if sum(f is not None for f in chosen) < 2:
         raise HTTPException(404, "Fewer than two of these bands have an image of this spot near this date")
@@ -185,7 +185,7 @@ async def color_info(
     """Which image each colour channel came from: its band, when it was taken and the exact
     wavelength it saw here. The three are separate exposures, often a day or more apart."""
     band_numbers = _parsed_bands(bands)
-    frames = await _frames_all_bands(request, ra, dec)
+    frames = await frames_all_bands(request, ra, dec)
     chosen = pick_band_frames(frames, mjd, band_numbers, max_gap_days=settings.color_max_gap_days, ra=ra, dec=dec)
 
     async def one(frame):
