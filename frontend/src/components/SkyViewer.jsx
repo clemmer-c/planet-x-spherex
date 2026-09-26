@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { skyBox } from "../lib/tracking.js";
+import { useI18n } from "../i18n/I18n.jsx";
 
 // Pan/zoom sky map using Aladin Lite v3 (loaded in index.html as window.A).
 //
@@ -27,24 +28,28 @@ export const SURVEYS = [
   {
     id: "P/DSS2/color",
     url: "https://alasky.cds.unistra.fr/DSS/DSSColor/",
+    key: "dss",
     label: "DSS colored",
     credit: "DSS2 colour (visible light)",
   },
   {
     id: "P/2MASS/color",
     url: "https://alasky.cds.unistra.fr/2MASS/Color/",
+    key: "2mass",
     label: "2MASS infrared",
     credit: "2MASS (near-infrared, like SPHEREx)",
   },
   {
     id: "P/allWISE/color",
     url: "https://alasky.cds.unistra.fr/AllWISE/RGB-W4-W2-W1/",
+    key: "wise",
     label: "WISE infrared",
     credit: "AllWISE (mid-infrared)",
   },
   {
     id: "P/Mellinger/color",
     url: "https://alasky.cds.unistra.fr/MellingerRGB/",
+    key: "mellinger",
     label: "Whole sky",
     credit: "Mellinger all-sky panorama",
   },
@@ -69,6 +74,7 @@ export default function SkyViewer({
   expanded = false,
   onToggleExpand,
 }) {
+  const { t, pick } = useI18n();
   const containerRef = useRef(null);
   const aladinRef = useRef(null);
   const trackLayerRef = useRef(null);
@@ -96,7 +102,9 @@ export default function SkyViewer({
       const aladin = A.aladin(containerRef.current, {
         survey: SURVEYS[0].url,
         fov: DEFAULT_FOV_DEG,
-        target: target ? `${target.ra} ${target.dec}` : "M42",
+        // M42 by coordinates, not by name: a name is looked up asynchronously and, arriving late,
+        // would pull the map away from a comet opened from a shared link.
+        target: target ? `${target.ra} ${target.dec}` : "83.82208 -5.39111",
         showCooGrid: false,
       });
       aladin.on("click", (e) => {
@@ -229,22 +237,23 @@ export default function SkyViewer({
     }
   }, [ready, overlay]);
 
-  const credit = SURVEYS.find((s) => s.id === survey)?.credit ?? "";
+  const current = SURVEYS.find((s) => s.id === survey);
+  const credit = current ? pick(`survey.${current.key}.credit`, current.credit) : "";
   const coverageCount = footprints?.length ?? 0;
 
   return (
     <div className="sky-viewer-shell">
-      <div ref={containerRef} className="sky-viewer" aria-label="Sky map" />
+      <div ref={containerRef} className="sky-viewer" aria-label={t("map.label")} data-tour="map" />
       <div className="sky-tools">
         <select
           className="sky-survey"
           value={survey}
           onChange={(e) => setSurvey(e.target.value)}
-          aria-label="Background survey"
+          aria-label={t("map.survey")}
         >
           {SURVEYS.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.label}
+              {pick(`survey.${s.key}.label`, s.label)}
             </option>
           ))}
         </select>
@@ -252,7 +261,7 @@ export default function SkyViewer({
           <label className="sky-toggle">
             <input type="checkbox" checked={showCoverage} onChange={(e) => setShowCoverage(e.target.checked)} />
             <span className="swatch" aria-hidden="true" />
-            <span>SPHEREx images ({coverageCount})</span>
+            <span>{t("map.coverage", { n: coverageCount })}</span>
           </label>
         )}
         {onToggleExpand && (
@@ -266,12 +275,12 @@ export default function SkyViewer({
                 <path d="M4 9V4h5M20 15v5h-5M4 15v5h5M20 9V4h-5" />
               </svg>
             )}
-            {expanded ? "Shrink map" : "Expand map"}
+            {expanded ? t("map.shrink") : t("map.expand")}
           </button>
         )}
       </div>
       <p className="map-caption">
-        {hint} Background: {credit}.
+        {hint} {t("map.background", { credit })}
       </p>
     </div>
   );

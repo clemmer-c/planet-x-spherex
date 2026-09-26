@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatSeconds, progressFraction, progressStage } from "../lib/progress.js";
+import { useI18n } from "../i18n/I18n.jsx";
 
 // A progress bar for waits we can only estimate, like IRSA searches. Shows how long it has been
 // and what's typical, and says so plainly when a wait runs long (IRSA is sometimes busy).
@@ -10,6 +11,7 @@ import { formatSeconds, progressFraction, progressStage } from "../lib/progress.
 // slowNote       shown once the wait runs 50% over
 // verySlowNote   shown once it runs 4x over
 export default function SearchProgress({ label, expectedSeconds, typical, slowNote, verySlowNote }) {
+  const { t } = useI18n();
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -38,7 +40,7 @@ export default function SearchProgress({ label, expectedSeconds, typical, slowNo
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(fraction * 100)}
-        aria-valuetext={`${formatSeconds(elapsed)} so far`}
+        aria-valuetext={t("progress.soFar", { time: formatSeconds(elapsed) })}
       >
         <div className="progress-fill" style={{ width: `${(fraction * 100).toFixed(1)}%` }} />
       </div>

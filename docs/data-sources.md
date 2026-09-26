@@ -126,6 +126,26 @@ star's brightness (typically 5-15%), measured per frame, because SPHEREx's large
 changing wavelength leave small leftovers on every star. Tested on Ceres (a clean orange spot, stars
 gone) and two ecliptic fields; single-frame "unexplained" spots at 7 sigma are mostly cosmic rays.
 
+## Spectrum (per-image wavelengths)
+
+SPHEREx's linear variable filters change wavelength along one axis of each detector, so where a target
+falls on the detector sets the wavelength it's seen at. The SIA `s_region` footprint's corners are in
+detector order: along the edge from the first to the fourth corner the wavelength falls from `em_max` to
+`em_min`, close to evenly in log(wavelength) (constant resolving power). Checked 2026-09-26 on 42 band-3
+images of Barnard's Star and samples in bands 1 and 5: the prediction is within 1.5% of the WCS-WAVE
+value, good enough to choose images at a spread of wavelengths without downloading them. The chart then
+uses the exact WCS-WAVE value of each measured image (`frontend/src/lib/spectrum.js`).
+
+A quick look measures 37 images (6, 6, 6, 9, 5, 5 per band; band 4 is widest); "all 102 channels" up to
+17 per band. Each is a 0.05° cutout (29 px) measured with the same aperture photometry as the light
+curve; about 1 s per image once IRSA is warm, three at a time. For a moving object only the visit
+nearest the frame on screen is used (frames with no gap longer than 30 days), since its distance, and so
+its brightness, changes between visits.
+
+Real results: 3I/ATLAS, 8-14 Dec 2025, shows CO₂ gas at 4.24-4.28 µm (464 and 309 mJy against about
+7 mJy of continuum), and smaller bumps from H₂O at 2.7 µm and CO at 4.7 µm, matching the SPHEREx team's
+report (Lisse et al. 2025, RNAAS 9, 242). Ceres saturates in most images at this date.
+
 ## Credit (required)
 
 "This publication makes use of data products from the Spectro-Photometer for the History of the Universe,

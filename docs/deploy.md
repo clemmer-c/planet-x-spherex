@@ -83,6 +83,12 @@ Open the site with `#admin` at the end of the address (e.g.
 
 ## Good to know
 
+- Browser caching: files under `assets/` have a content hash in their name and are cached for a year;
+  `index.html` is revalidated on every visit so a new deploy shows at once. JavaScript, CSS and JSON
+  are gzipped; PNG cutouts are not (already compressed). Cutouts carry `max-age=86400`.
+- The social preview image is `frontend/public/og-image.png` (1200×630); the tags that point at it are
+  in `frontend/index.html` and use the live address.
+
 - **750 hours:** one always-on service uses about 720-744 hours a month, so keep it to this one free
   service on the Render account.
 - **Memory:** a 1 degree field of view makes ~15 MB cutouts. At most two are decoded at once

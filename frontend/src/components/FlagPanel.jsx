@@ -1,15 +1,9 @@
 import { useState } from "react";
 import { submitFlag } from "../api/client.js";
-import { FRAMES_NEEDED, STATUS_LABELS, frameKey, removeMark, toSubmission } from "../lib/flags.js";
+import { FRAMES_NEEDED, frameKey, removeMark, statusDetail, toSubmission } from "../lib/flags.js";
+import { useI18n } from "../i18n/I18n.jsx";
 
-const DATE_FMT = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "UTC",
-});
+const DATE_OPTIONS = { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" };
 
 // "Flag something that moved": mark one thing in several frames and send it to the Discovery log.
 // The server checks the marks (enough frames? a steady straight path? a known object?) and says
@@ -30,6 +24,7 @@ export default function FlagPanel({
   onMarkTarget,
   context,
 }) {
+  const { t, dateFmt } = useI18n();
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const [website, setWebsite] = useState(""); // a trap for spam bots; people never see it
@@ -67,11 +62,9 @@ export default function FlagPanel({
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
             </svg>
-            Flag something that moved
+            {t("flag.button")}
           </button>
-          <span className="muted small">
-            Spotted a dot moving across the stars? Mark it in {FRAMES_NEEDED} frames and add it to the public Discovery log.
-          </span>
+          <span className="muted small">{t("flag.intro", { n: FRAMES_NEEDED })}</span>
         </div>
       </div>
     );
@@ -79,24 +72,16 @@ export default function FlagPanel({
 
   return (
     <form className="flag-panel is-open" onSubmit={send}>
-      <p className="field-label">Flag something that moved</p>
+      <p className="field-label">{t("flag.button")}</p>
       <ol className="flag-steps small">
-        <li>
-          Click the moving thing in the picture{" "}
-          <span className="muted">(or a dashed yellow square in "What changed")</span>.
-        </li>
-        <li>Go to the next frame and click it again where it is now. Repeat.</li>
-        <li>
-          Send it once it's marked in at least {FRAMES_NEEDED} frames. The site checks it moves in a steady straight line and
-          isn't a known asteroid.
-        </li>
+        <li>{t("flag.step1")}</li>
+        <li>{t("flag.step2")}</li>
+        <li>{t("flag.step3", { n: FRAMES_NEEDED })}</li>
       </ol>
       <p className="flag-progress" aria-live="polite">
-        <strong>
-          {marks.length} of {FRAMES_NEEDED} frames marked
-        </strong>
-        {left > 0 ? <span className="muted"> · {left} to go</span> : <span className="muted"> · ready to send</span>}
-        {!markedHere && <span className="muted"> · this frame isn't marked yet</span>}
+        <strong>{t("flag.progress", { n: marks.length, of: FRAMES_NEEDED })}</strong>
+        {left > 0 ? <span className="muted"> · {t("flag.toGo", { n: left })}</span> : <span className="muted"> · {t("flag.ready")}</span>}
+        {!markedHere && <span className="muted"> · {t("flag.notHere")}</span>}
       </p>
       {marks.length > 0 && (
         <ul className="mark-list small">
@@ -105,16 +90,16 @@ export default function FlagPanel({
             return (
               <li key={m.key} className={m.key === currentKey ? "is-current" : undefined}>
                 <button type="button" className="link-button" onClick={() => i >= 0 && onGoTo(i)}>
-                  Frame {i + 1}
+                  {t("slider.count", { i: i + 1 })}
                 </button>
-                <span className="muted">{DATE_FMT.format(new Date(m.time))} UTC</span>
+                <span className="muted">{dateFmt(DATE_OPTIONS).format(new Date(m.time))} UTC</span>
                 <button
                   type="button"
                   className="link-button"
-                  aria-label={`Remove the mark in frame ${i + 1}`}
+                  aria-label={t("flag.removeAria", { i: i + 1 })}
                   onClick={() => onMarks(removeMark(marks, m.key))}
                 >
-                  Remove
+                  {t("flag.remove")}
                 </button>
               </li>
             );
@@ -124,28 +109,28 @@ export default function FlagPanel({
       <div className="button-row">
         {onMarkTarget && (
           <button type="button" className="btn btn-ghost btn-small" onClick={onMarkTarget}>
-            Mark the ring's position
+            {t("flag.markRing")}
           </button>
         )}
         <button type="button" className="btn btn-ghost btn-small" onClick={onNext}>
-          Next frame →
+          {t("flag.next")}
         </button>
         {marks.length > 0 && (
           <button type="button" className="btn btn-ghost btn-small" onClick={() => onMarks([])}>
-            Clear marks
+            {t("flag.clear")}
           </button>
         )}
         <button type="button" className="btn btn-ghost btn-small" onClick={() => onFlagging(false)}>
-          Cancel
+          {t("common.cancel")}
         </button>
       </div>
       <div className="flag-fields">
         <label className="field">
-          <span className="field-label">Your name or nickname (optional)</span>
+          <span className="field-label">{t("flag.name")}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="nickname" />
         </label>
         <label className="field">
-          <span className="field-label">What did you see? (optional)</span>
+          <span className="field-label">{t("flag.note")}</span>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
         </label>
         <label className="trap" aria-hidden="true">
@@ -153,34 +138,33 @@ export default function FlagPanel({
           <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
         </label>
       </div>
-      <p className="muted small">
-        Positions and dates appear on the Discovery log straight away; names and notes after a quick check by the team.
-      </p>
+      <p className="muted small">{t("flag.privacy")}</p>
       {error && (
         <p className="alert small" role="alert">
           {error}
         </p>
       )}
       <button type="submit" className="btn btn-primary" disabled={!marks.length || sending}>
-        {sending ? "Checking…" : marks.length < FRAMES_NEEDED ? `Send anyway (${marks.length} frame${marks.length === 1 ? "" : "s"})` : "Send flag"}
+        {sending ? t("flag.checking") : marks.length < FRAMES_NEEDED ? t("flag.sendAnyway", { n: marks.length }) : t("flag.send")}
       </button>
     </form>
   );
 }
 
 function FlagResult({ flag, onClose }) {
+  const { t } = useI18n();
   return (
     <div className={`flag-result status-${flag.status}`} role="status">
       <p>
-        <span className={`status-chip status-${flag.status}`}>{STATUS_LABELS[flag.status] ?? flag.status}</span>{" "}
-        {flag.status_detail}
+        <span className={`status-chip status-${flag.status}`}>{t(`flagStatus.${flag.status}`)}</span>{" "}
+        {statusDetail(t, flag)}
       </p>
       <div className="button-row">
         <button type="button" className="btn btn-ghost btn-small" onClick={() => openDiscoveryLog(flag.id)}>
-          See it in the Discovery log
+          {t("flag.seeInLog")}
         </button>
         <button type="button" className="link-button small" onClick={onClose}>
-          Dismiss
+          {t("flag.dismiss")}
         </button>
       </div>
     </div>

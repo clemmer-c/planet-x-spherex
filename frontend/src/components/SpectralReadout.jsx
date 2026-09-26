@@ -1,7 +1,8 @@
-import { BAND_RANGES, bandRangeLabel, formatHoursSpan, formatMicrons, positionInBand } from "../lib/bands.js";
+import { BAND_RANGES, bandRangeLabel, formatMicrons, positionInBand } from "../lib/bands.js";
+import { useI18n } from "../i18n/I18n.jsx";
+import { formatSpan } from "../i18n/core.js";
 
-const DATE_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const CHANNEL_NAMES = ["Red", "Green", "Blue"];
+const CHANNEL_KEYS = ["readout.red", "readout.green", "readout.blue"];
 
 // Under the picture: which wavelength of light this frame actually shows.
 //
@@ -18,6 +19,7 @@ export default function SpectralReadout({ kind, band, info }) {
 }
 
 function GreyReadout({ band, info }) {
+  const { t } = useI18n();
   const range = BAND_RANGES[band];
   const wave = info?.data?.wavelength_um;
   const width = info?.data?.bandwidth_um;
@@ -26,17 +28,17 @@ function GreyReadout({ band, info }) {
   return (
     <div className="spectral-readout">
       <div className="spectral-line">
-        <span className="field-label">Wavelength here</span>
+        <span className="field-label">{t("readout.wavelengthHere")}</span>
         <span className="spectral-value">
           {info?.status === "ready" && wave != null ? (
             <>
               {formatMicrons(wave)}
-              {width != null && <span className="muted"> · slice {formatMicrons(width)} wide</span>}
+              {width != null && <span className="muted"> · {t("readout.slice", { width: formatMicrons(width) })}</span>}
             </>
           ) : info?.status === "error" || (info?.status === "ready" && wave == null) ? (
-            <span className="muted">not recorded for this image</span>
+            <span className="muted">{t("readout.notRecorded")}</span>
           ) : (
-            <span className="muted">measuring…</span>
+            <span className="muted">{t("readout.measuring")}</span>
           )}
         </span>
       </div>
@@ -50,44 +52,39 @@ function GreyReadout({ band, info }) {
         </div>
       )}
       <details className="learn-more">
-        <summary>Why isn't it the whole band?</summary>
-        <p>
-          Band {band} covers {bandRangeLabel(band)}, but SPHEREx has no ordinary filters. Each detector sits behind
-          a filter whose colour changes steadily from one side to the other, like a rainbow, so each spot on the sky
-          is recorded in just one narrow slice of the band. Which slice depends on where the spot landed on the
-          detector, so it changes from frame to frame. That is how SPHEREx builds up a 102-colour spectrum of the
-          whole sky, and it is also why a star can look slightly brighter or fainter between frames: it is being
-          seen at a slightly different wavelength. Movement is the more reliable sign of a real change.
-        </p>
+        <summary>{t("readout.whyTitle")}</summary>
+        <p>{t("readout.why", { band, range: bandRangeLabel(band) })}</p>
       </details>
     </div>
   );
 }
 
 function ColorReadout({ info }) {
+  const { t, dateFmt } = useI18n();
   const channels = info?.data?.channels;
-  const span = formatHoursSpan(info?.data?.span_hours);
+  const span = info?.data?.span_hours != null ? formatSpan(t, info.data.span_hours) : null;
+  const day = dateFmt({ month: "short", day: "numeric" });
 
   return (
     <div className="spectral-readout">
-      <span className="field-label">What each colour shows in this frame</span>
+      <span className="field-label">{t("readout.colourTitle")}</span>
       {!channels ? (
-        <p className="muted small">{info?.status === "error" ? "Band details unavailable." : "Measuring…"}</p>
+        <p className="muted small">{info?.status === "error" ? t("readout.bandsUnavailable") : t("readout.measuringCap")}</p>
       ) : (
         <ul className="channel-list">
           {channels.map((c, i) => (
             <li key={c.band} className={`channel channel-${i}`}>
               <span className="channel-swatch" aria-hidden="true" />
               <span>
-                <strong>{CHANNEL_NAMES[i]}</strong> · band {c.band}
+                <strong>{t(CHANNEL_KEYS[i])}</strong> · {t("player.bandN", { band: c.band })}
                 {c.available ? (
                   <>
                     {" "}
-                    at {formatMicrons(c.wavelength_um)}
-                    {c.time_start && <span className="muted"> · {DATE_FMT.format(new Date(c.time_start))}</span>}
+                    {t("readout.at", { wl: formatMicrons(c.wavelength_um) })}
+                    {c.time_start && <span className="muted"> · {day.format(new Date(c.time_start))}</span>}
                   </>
                 ) : (
-                  <span className="muted"> · no image within a week, filled from the next band</span>
+                  <span className="muted"> · {t("readout.missingBand")}</span>
                 )}
               </span>
             </li>
@@ -95,9 +92,7 @@ function ColorReadout({ info }) {
         </ul>
       )}
       {span && (
-        <p className="muted small">
-          These three exposures were taken over {span}, so anything that moved in that time shows in one colour only.
-        </p>
+        <p className="muted small">{t("readout.span", { span })}</p>
       )}
     </div>
   );

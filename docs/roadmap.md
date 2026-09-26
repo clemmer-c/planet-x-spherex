@@ -114,6 +114,35 @@ explains why it can't be measured.
 - [x] Saturated cores of any size filled (Mira's ~16 px core used to show as a black disc)
 - [x] `/api/frames` reuses the day-cached six-band image list
 
+## Judge review, section 5, items 5-9 (2026-09-26)
+
+Team decisions: second language Spanish; animation download as both GIF and video; keep the free
+hosting (browser caching only, no paid always-on instance or CDN); landing demo auto-plays 3I/ATLAS.
+
+- [x] 5. Spectrum for any spot or object: images chosen across all six bands at a spread of filter
+      positions (wavelength predicted from each image's footprint, within 1.5% of the WCS-WAVE value),
+      measured with the same photometry, plotted against wavelength with the bands, molecule markers
+      (H₂O, CH₄, CO, water ice, CO₂), sky passes coloured separately, log scale, table view, and a
+      "what do the dips mean" explainer. "Measure all 102 channels" for the full spectrum. Checked on
+      real data: Luhman 16 rising to 4 µm; Ceres (reflected sunlight); 3I/ATLAS with CO₂ gas at 4.24 µm
+      (464 mJy against 7 mJy of continuum), plus H₂O at 2.7 µm and CO at 4.7 µm
+- [x] 6. Shareable: mode, target, band, grouping, field, frame, view and language kept in the address
+      bar and restored on load; "Copy link"; "Download animation" as GIF (gifenc, loaded on demand) or
+      video (MediaRecorder: WebM, or MP4 in Safari) with date, scale bar, compass, ring and credit
+      drawn on every frame; link-preview image and Open Graph tags
+- [x] 7. First impressions: first visit auto-plays 3I/ATLAS with a live thumbnail in a banner (Stop /
+      Take the tour); hashed assets cached for a year, index.html revalidated, text gzipped (PNGs not)
+- [x] 8. Onboarding and accessibility: 3-step guided tour (spotlight, keyboard ← → and Esc); ← →
+      step and space play/pause; screen readers hear the frame, date and motion ("moved 12 pixels
+      toward the northeast since the previous frame, 2 minutes earlier") and what "What changed" found;
+      flipbook above the map on narrow screens; skip link; English and Spanish for every label and
+      explanation (menu, ?lang=es, remembered), with a test that every key is translated
+- [x] 9. Submission package: Methods page (sources, every processing step with its file, known limits),
+      About page with AI-use disclosure, credits and a not-NASA notice, footer links to both and to the
+      GitHub repo, 30-second demo video made from the site (tools/demo-video)
+- [x] Sky map opened on a comet from a shared link no longer jumps to M42 (the default was a name,
+      looked up asynchronously; now coordinates)
+
 ## Stretch
 
 - [ ] All-sky coverage map as a landing view

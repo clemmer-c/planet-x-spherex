@@ -1,11 +1,13 @@
 import { useState } from "react";
 import featured from "../data/featured.js";
+import { useI18n } from "../i18n/I18n.jsx";
 
 // Search box for comets, asteroids and planets, plus the featured list and, when a name is
 // ambiguous, a list of matches to pick from.
 //
 // onSearch(query, preset?)  query = { name } or { naif_id }; preset = a featured entry
 export default function ObjectSearch({ onSearch, matches, activeId }) {
+  const { t, pick } = useI18n();
   const [text, setText] = useState("");
 
   function submit(event) {
@@ -18,25 +20,25 @@ export default function ObjectSearch({ onSearch, matches, activeId }) {
     <div className="object-search">
       <form onSubmit={submit} className="search">
         <label htmlFor="object-search" className="field-label">
-          Comet, asteroid or planet
+          {t("objsearch.label")}
         </label>
         <div className="search-row">
           <input
             id="object-search"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Vesta, 3I, C/2025 N1, Neptune…"
+            placeholder={t("objsearch.placeholder")}
             autoComplete="off"
           />
           <button type="submit" className="btn btn-primary">
-            Find
+            {t("objsearch.find")}
           </button>
         </div>
       </form>
 
       {matches && matches.length > 0 && (
-        <div className="object-matches reveal" role="group" aria-label="Matching objects">
-          <p>That name matches more than one object. Which did you mean?</p>
+        <div className="object-matches reveal" role="group" aria-label={t("objsearch.matches")}>
+          <p>{t("objsearch.ambiguous")}</p>
           <ul>
             {matches.map((m) => (
               <li key={m.naif_id}>
@@ -53,8 +55,8 @@ export default function ObjectSearch({ onSearch, matches, activeId }) {
         </div>
       )}
 
-      <div className="featured" role="group" aria-label="Featured objects">
-        <p className="field-label">Featured</p>
+      <div className="featured" role="group" aria-label={t("objsearch.featuredAria")}>
+        <p className="field-label">{t("objsearch.featured")}</p>
         <ul>
           {featured.map((f, i) => (
             <li key={f.id} className="reveal" style={{ "--delay": `${200 + i * 60}ms` }}>
@@ -63,10 +65,10 @@ export default function ObjectSearch({ onSearch, matches, activeId }) {
                 className="feature-chip"
                 aria-pressed={activeId === f.id}
                 onClick={() => onSearch(f.query, f)}
-                title={f.blurb}
+                title={pick(`featured.${f.id}.blurb`, f.blurb)}
               >
                 <span className="feature-name">{f.label}</span>
-                <span className="feature-kind">{f.kind}</span>
+                <span className="feature-kind">{pick(`featured.${f.id}.kind`, f.kind)}</span>
               </button>
             </li>
           ))}

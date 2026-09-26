@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import { I18nProvider } from "./i18n/I18n.jsx";
 // Fonts are bundled with the site (no third-party font requests).
 // Inter for text; Cormorant stands in for Astralaga until a web licence is in place (see index.css).
 import "@fontsource-variable/inter";
@@ -11,6 +12,8 @@ import "./index.css";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
-    <App />
+    <I18nProvider>
+      <App />
+    </I18nProvider>
   </StrictMode>,
 );

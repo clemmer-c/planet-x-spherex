@@ -54,7 +54,6 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
-app.add_middleware(GZipMiddleware, minimum_size=1024)  # shrinks the JS/CSS/JSON; PNGs are already compressed
 
 app.include_router(frames.router)
 app.include_router(cutouts.router)
@@ -76,7 +75,36 @@ async def prewarm_status(request: Request):
     return request.app.state.prewarm
 
 
+class SiteFiles(StaticFiles):
+    """The built website, with caching that suits it.
+
+    Vite puts a content hash in every file name under assets/, so those never change and browsers
+    may keep them for a year. index.html (and anything else) is checked each visit, so a new
+    deploy shows up at once.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            immutable = path.startswith("assets/")
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if immutable else "no-cache"
+        return response
+
+
+class CompressText(GZipMiddleware):
+    """gzip for text (the site's JavaScript, CSS and JSON answers), not for PNGs, which are already
+    compressed: on the free server's small CPU that would only slow them down."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path", "").endswith((".png", ".woff2", ".woff")):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
+app.add_middleware(CompressText, minimum_size=1000, compresslevel=6)
+
 # The built website. Mounted last so /api/... routes above always win.
 _static = Path(settings.static_dir)
 if _static.is_dir() and (_static / "index.html").exists():
-    app.mount("/", StaticFiles(directory=_static, html=True), name="site")
+    app.mount("/", SiteFiles(directory=_static, html=True), name="site")

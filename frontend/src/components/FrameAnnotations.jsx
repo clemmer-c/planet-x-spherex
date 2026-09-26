@@ -1,4 +1,5 @@
 import { projectToImage } from "../lib/tracking.js";
+import { useI18n } from "../i18n/I18n.jsx";
 
 // Drawn over a frame, in picture coordinates (0-100 both ways):
 //   - the ring around the object being followed
@@ -20,6 +21,7 @@ export default function FrameAnnotations({
   currentKey,
   onSpotClick,
 }) {
+  const { t } = useI18n();
   const objects = known?.status === "ready" ? known.objects ?? [] : [];
   const bright = objects.filter((o) => o.likely_visible).slice(0, MAX_LABELS);
   const faint = objects.filter((o) => !o.likely_visible).slice(0, 20);
@@ -75,7 +77,7 @@ export default function FrameAnnotations({
               : undefined
           }
         >
-          <title>{`Unexplained change ${i + 1}: ${s.snr.toFixed(0)}× the noise`}</title>
+          <title>{t("changes.spotTitle", { i: i + 1, snr: s.snr.toFixed(0) })}</title>
         </rect>
       ))}
 

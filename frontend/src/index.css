@@ -1418,6 +1418,12 @@ select:focus-visible,
     grid-template-columns: 1fr;
   }
 
+  /* On phones and narrow windows the flipbook comes first: it's what people came for. The sky
+     map follows (and still opens full screen with its expand button). */
+  .layout > .panel {
+    order: -1;
+  }
+
   .map-card {
     position: static;
   }
@@ -2022,6 +2028,88 @@ select:focus-visible,
   font-weight: 600;
 }
 
+/* Spectrum */
+.spectrum-intro {
+  color: var(--text);
+  opacity: 0.9;
+}
+
+.sp-band rect {
+  fill: rgba(204, 229, 143, 0.025);
+}
+
+.sp-band.is-odd rect {
+  fill: rgba(204, 229, 143, 0.07);
+}
+
+.sp-band-title,
+.sp-band text {
+  fill: var(--muted);
+  font: 600 10.5px var(--font-text);
+  letter-spacing: 0.02em;
+}
+
+.sp-feature line {
+  stroke: rgba(98, 182, 232, 0.55);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.sp-feature text {
+  fill: #9fd3f2;
+  font: 10.5px var(--font-text);
+}
+
+.sp-xtitle {
+  font-size: 10.5px;
+}
+
+.spectrum-progress {
+  display: grid;
+  gap: 5px;
+}
+
+.progress-bar {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(204, 229, 143, 0.12);
+  overflow: hidden;
+}
+
+.progress-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--lime);
+  transition: width 0.4s var(--ease);
+}
+
+.spectrum-options {
+  display: grid;
+  gap: 8px;
+}
+
+.sp-pass {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid #062b22;
+  box-sizing: content-box;
+}
+
+.feature-list {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
 /* Discovery log */
 .discovery-log {
   display: grid;
@@ -2154,4 +2242,447 @@ select:focus-visible,
 .log-title .small {
   font-family: var(--font-text);
   font-size: 12px;
+}
+
+/* ---------- Header tools: tour and language ---------- */
+.header-side {
+  display: grid;
+  gap: 12px;
+  justify-items: end;
+}
+
+.header-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.lang-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.lang-select svg {
+  position: absolute;
+  left: 10px;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--pale);
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+
+.lang-select select {
+  padding: 7px 32px 7px 32px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.home-link {
+  all: unset;
+  cursor: pointer;
+}
+
+.home-link:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -60px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--lime);
+  color: var(--forest-deep);
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* ---------- Landing demo banner ---------- */
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: -8px 0 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, rgba(161, 205, 63, 0.14), rgba(1, 70, 95, 0.35));
+}
+
+.demo-banner p {
+  margin: 0;
+  flex: 1 1 320px;
+}
+
+.demo-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--lime);
+  box-shadow: 0 0 0 0 var(--glow);
+  animation: demo-pulse 1.6s infinite;
+}
+
+@keyframes demo-pulse {
+  70% {
+    box-shadow: 0 0 0 10px rgba(161, 205, 63, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(161, 205, 63, 0);
+  }
+}
+
+.demo-preview {
+  position: relative;
+  flex: 0 0 auto;
+  width: 132px;
+  height: 132px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+}
+
+.demo-preview img {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.demo-preview svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.demo-preview circle {
+  fill: none;
+  stroke: var(--lime);
+  stroke-width: 2;
+}
+
+.demo-time {
+  position: absolute;
+  left: 6px;
+  bottom: 5px;
+  font: 600 11px var(--font-text);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-shadow: 0 1px 3px #000;
+}
+
+.demo-preview:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+/* ---------- Share bar ---------- */
+.share-bar {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.menu-wrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  min-width: 260px;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: rgba(0, 24, 18, 0.98);
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.9);
+}
+
+.menu-item {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: rgba(161, 205, 63, 0.12);
+  outline: none;
+}
+
+.menu-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.share-manual input {
+  width: 100%;
+  font-size: 12px;
+}
+
+.share-note,
+.keyboard-hint {
+  margin: 0;
+}
+
+.keyboard-hint {
+  margin-top: -4px;
+}
+
+@media (hover: none) {
+  .keyboard-hint {
+    display: none;
+  }
+}
+
+/* ---------- Methods and About ---------- */
+.info-card {
+  padding: clamp(20px, 4vw, 44px);
+  max-width: 900px;
+}
+
+.info-page {
+  display: grid;
+  gap: 16px;
+}
+
+.info-page h2 {
+  font-family: var(--font-display);
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 500;
+  margin: 0;
+}
+
+.info-page h2:focus {
+  outline: none;
+}
+
+.info-page h3 {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 500;
+  margin: 0 0 8px;
+  color: var(--pale);
+}
+
+.info-lead {
+  font-size: 17px;
+  margin: 0;
+}
+
+.info-back {
+  justify-self: start;
+}
+
+.info-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 14px;
+}
+
+.info-toc a,
+.info-source a,
+.footer-links a {
+  color: var(--lime);
+}
+
+.info-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.info-section p {
+  margin: 0 0 10px;
+  max-width: 72ch;
+}
+
+.info-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+}
+
+.info-list dt {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.info-list dd {
+  margin: 3px 0 0;
+  color: var(--muted);
+  max-width: 72ch;
+}
+
+.info-list em,
+.info-bullets em {
+  font-style: normal;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.85em;
+  color: #9fd3f2;
+}
+
+.info-bullets {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--muted);
+  max-width: 76ch;
+}
+
+.info-bullets strong {
+  color: var(--text);
+}
+
+.team-list {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* ---------- Footer ---------- */
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.footer-links .link-button {
+  font-size: 13px;
+}
+
+/* ---------- Guided tour ---------- */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.tour-dim,
+.tour-spotlight {
+  position: fixed;
+  pointer-events: none;
+}
+
+.tour-dim {
+  inset: 0;
+  background: rgba(0, 12, 9, 0.6);
+}
+
+.tour-spotlight {
+  border-radius: var(--radius);
+  box-shadow:
+    0 0 0 2px var(--lime),
+    0 0 0 9999px rgba(0, 12, 9, 0.6);
+  transition:
+    top 300ms var(--ease),
+    left 300ms var(--ease),
+    width 300ms var(--ease),
+    height 300ms var(--ease);
+}
+
+.tour-card {
+  position: fixed;
+  pointer-events: auto;
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: rgba(0, 29, 22, 0.98);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.95);
+}
+
+.tour-card h2 {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 500;
+  margin: 0;
+}
+
+.tour-card h2:focus {
+  outline: none;
+}
+
+.tour-card p {
+  margin: 0;
+}
+
+.tour-step {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+}
+
+.tour-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.tour-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(204, 229, 143, 0.25);
+}
+
+.tour-dots span.is-on {
+  background: var(--lime);
+}
+
+.tour-skip {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .header-side {
+    justify-items: stretch;
+  }
+
+  .header-tools {
+    justify-content: flex-end;
+  }
+
+  .menu {
+    left: auto;
+    right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-dot {
+    animation: none;
+  }
+
+  .tour-spotlight {
+    transition: none;
+  }
 }

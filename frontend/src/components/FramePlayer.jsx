@@ -8,19 +8,32 @@ import ChangesPanel from "./ChangesPanel.jsx";
 import KnownObjectsPanel from "./KnownObjectsPanel.jsx";
 import FlagPanel from "./FlagPanel.jsx";
 import LightCurve from "./LightCurve.jsx";
+import Spectrum from "./Spectrum.jsx";
+import ShareBar from "./ShareBar.jsx";
 import { greyRenderer } from "../lib/renderers.js";
 import { DEFAULT_FIELD_DEG, diffUrl, fetchChanges, fetchKnown, fetchReference } from "../api/client.js";
 import { addMark, frameKey, makeMark } from "../lib/flags.js";
-import { unprojectFromImage } from "../lib/tracking.js";
+import { projectToImage, unprojectFromImage } from "../lib/tracking.js";
+import { describeShift } from "../lib/motion.js";
+import { writeUrl } from "../lib/urlState.js";
+import { useI18n } from "../i18n/I18n.jsx";
+import { formatSpan } from "../i18n/core.js";
 
 const PRELOAD_AHEAD = 3;
-const DATE_FMT = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
-
-const VIEWS = [
-  { value: "picture", label: "Picture" },
-  { value: "changes", label: "What changed" },
-  { value: "compare", label: "Compare two" },
+const VIEWS = ["picture", "changes", "compare"];
+const SPEEDS = [
+  [1500, "slow"],
+  [700, "normal"],
+  [300, "fast"],
 ];
+
+// Keys typed into a text box, a menu or a slider are theirs, not ours.
+function typingInto(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  if (tag === "INPUT") return !["checkbox", "button", "submit", "reset"].includes(el.type);
+  return tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
 
 // Blink comparator: shows one SPHEREx cutout at a time and can play through them.
 //
@@ -36,6 +49,15 @@ const VIEWS = [
 //                                       whether that chart starts open
 // details(frame)                        optional extra info shown under the slider
 // renderer                              how a frame becomes a picture (grey or colour), see lib/renderers.js
+// spectrum                              { planner, subject, kind } for the "Spectrum" panel (components/Spectrum.jsx)
+// initialFrameKey                       obs_id of the frame to open on (from a shared link), beats initialIndex
+// autoPlay                              start playing as soon as the pictures are ready (the landing demo)
+// onPlayingChange(playing)              told when playback starts or stops
+// active                                this player is the one on screen: it owns the keyboard shortcuts
+//                                       and writes its frame and view to the address bar
+// title, label                          caption and file name for "Download animation"
+// onPicture({ url, marker, date })      told each time a new picture is on screen (the landing
+//                                       demo shows it in the banner at the top of the page)
 //
 // All frames share one brightness scale (measured on the first frame that works), so any
 // change you see between frames is in the sky, not in the display settings.
@@ -53,7 +75,17 @@ export default function FramePlayer({
   details,
   onIndexChange,
   renderer = greyRenderer,
+  spectrum,
+  initialFrameKey = null,
+  autoPlay = false,
+  onPlayingChange,
+  active = true,
+  title,
+  label,
+  onPicture,
 }) {
+  const { t, dateFmt } = useI18n();
+  const rootRef = useRef(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [intervalMs, setIntervalMs] = useState(700);
@@ -73,7 +105,8 @@ export default function FramePlayer({
   const [smooth, setSmooth] = useState(false);
   // What each frame measured (wavelength, and for colour each band's date): index -> { status, data }
   const [infos, setInfos] = useState({});
-  const [view, setView] = useState(changesAvailable.ok ? initialView : "picture");
+  const [view, setView] = useState(changesAvailable.ok && VIEWS.includes(initialView) ? initialView : "picture");
+  const [announcement, setAnnouncement] = useState("");
   // The "usual sky" for "What changed": { status: idle|loading|ready|error, id, framesUsed, passes, error }
   const [reference, setReference] = useState({ status: "idle" });
   // Per frame (frameKey): known objects, and in "What changed" the leftover spots.
@@ -87,8 +120,15 @@ export default function FramePlayer({
   const [marks, setMarks] = useState([]);
 
   // New frame list: go to the starting frame, then measure the shared scale.
+  const startIndex = useMemo(() => {
+    const byKey = initialFrameKey ? frames.findIndex((f) => frameKey(f) === initialFrameKey) : -1;
+    return byKey >= 0 ? byKey : Math.min(Math.max(initialIndex, 0), Math.max(frames.length - 1, 0));
+    // The key only matters for the first frame list it's given.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frames, initialIndex]);
+
   useEffect(() => {
-    setIndex(Math.min(Math.max(initialIndex, 0), Math.max(frames.length - 1, 0)));
+    setIndex(startIndex);
     setPlaying(false);
     setStatusByUrl({});
     setInfos({});
@@ -103,7 +143,7 @@ export default function FramePlayer({
     const controller = new AbortController();
     setScale({ status: "loading", settings: null });
     // Measure on the starting frame; if IRSA can't cut that one out, try the next couple.
-    const order = [initialIndex, ...frames.keys()].filter((i, k, all) => i < frames.length && all.indexOf(i) === k);
+    const order = [startIndex, ...frames.keys()].filter((i, k, all) => i < frames.length && all.indexOf(i) === k);
     const tryAt = async (k) => {
       const frame = frames[order[k]];
       try {
@@ -120,7 +160,7 @@ export default function FramePlayer({
         if (err.name !== "AbortError") setScale({ status: "failed", settings: null });
       });
     return () => controller.abort();
-  }, [frames, initialIndex, renderer.key]);
+  }, [frames, startIndex, renderer.key]);
 
   useEffect(() => {
     if (!changesAvailable.ok && view === "changes") setView("picture");
@@ -263,12 +303,134 @@ export default function FramePlayer({
     return () => clearInterval(id);
   }, [playing, intervalMs, frames.length, urls]);
 
+  // The landing demo: start playing once the first picture is on screen; stop when it's switched off.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoPlay) {
+      if (autoStarted.current) setPlaying(false);
+      autoStarted.current = false;
+      return;
+    }
+    if (!autoStarted.current && loadedNow && frames.length > 1) {
+      autoStarted.current = true;
+      setPlaying(true);
+    }
+  }, [autoPlay, loadedNow, frames.length]);
+
+  const onPictureRef = useRef(onPicture);
+  onPictureRef.current = onPicture;
+  useEffect(() => {
+    if (!loadedNow || !onPictureRef.current || !frames[index]) return;
+    onPictureRef.current({
+      url: currentUrl,
+      marker: markerFor ? markerFor(frames[index]) : null,
+      time: frames[index].time_start,
+    });
+  }, [loadedNow, currentUrl, frames, index, markerFor]);
+
+  const onPlayingRef = useRef(onPlayingChange);
+  onPlayingRef.current = onPlayingChange;
+  useEffect(() => {
+    onPlayingRef.current?.(playing);
+  }, [playing]);
+
+  // Keep the frame and view in the address bar, so "Copy link" opens exactly this.
+  useEffect(() => {
+    if (!active || !frames[index]) return;
+    writeUrl({ frame: frames[index].obs_id ?? null, view: view === "picture" ? null : view });
+  }, [active, frames, index, view]);
+
+  // Keyboard: left/right arrows step, space plays or pauses. Only for the player on screen, and
+  // not while typing or when a button has focus (space presses that button).
+  const keyState = useRef({});
+  keyState.current = { frames, ready, view, flagging };
+  useEffect(() => {
+    if (!active) return undefined;
+    const onKey = (e) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || typingInto(e.target)) return;
+      if (!rootRef.current || rootRef.current.offsetParent === null) return; // hidden
+      if (document.querySelector("[data-modal-open]")) return;
+      const { frames: list, ready: ok, view: v } = keyState.current;
+      if (list.length < 2) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        setPlaying(false);
+        const delta = e.key === "ArrowRight" ? 1 : -1;
+        setIndex((i) => (i + delta + list.length) % list.length);
+      } else if ((e.key === " " || e.key === "k") && !["BUTTON", "SUMMARY", "INPUT", "A"].includes(e.target.tagName)) {
+        if (!ok || v === "compare") return;
+        e.preventDefault();
+        setPlaying((p) => !p);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active]);
+
+  // For screen readers: say which frame this is, and how the target moved since the last one.
+  // Only when stopped on a frame; while playing, only that it's playing.
+  const lastAnnounced = useRef(null);
+  useEffect(() => {
+    if (!frames[index]) return;
+    if (playing) {
+      setAnnouncement(t("player.srPlaying", { n: frames.length }));
+      lastAnnounced.current = null;
+      return;
+    }
+    const frame = frames[index];
+    if (lastAnnounced.current === frameKey(frame)) return;
+    lastAnnounced.current = frameKey(frame);
+    const parts = [
+      t("player.srFrame", {
+        i: index + 1,
+        n: frames.length,
+        date: frame.time_start ? dateFmt({ dateStyle: "medium", timeStyle: "short" }).format(new Date(frame.time_start)) : t("player.dateUnknown"),
+      }),
+    ];
+    const prev = index > 0 ? frames[index - 1] : null;
+    if (prev && targetRef.current && markerFor) {
+      const shift = describeShift(targetRef.current(prev), targetRef.current(frame));
+      const hours = (Date.parse(frame.time_start) - Date.parse(prev.time_start)) / 3.6e6;
+      if (shift && shift.pixels >= 0.5) {
+        parts.push(
+          t("player.srMoved", {
+            px: shift.pixels < 10 ? shift.pixels.toFixed(1) : Math.round(shift.pixels),
+            arcsec: Math.round(shift.arcsec),
+            dir: t(`dir.${shift.compass}`),
+            time: formatSpan(t, hours),
+          }),
+        );
+      } else if (shift) {
+        parts.push(t("player.srStill"));
+      }
+    }
+    setAnnouncement(parts.join(" "));
+    // t/dateFmt change with the language; re-announcing then isn't needed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, playing, frames, markerFor]);
+
+  // What "What changed" found, once it's in, for screen readers too.
+  const changeSummary = useMemo(() => {
+    if (view !== "changes") return "";
+    const c = frames[index] ? changes[frameKey(frames[index])] : null;
+    if (c?.status !== "ready") return "";
+    const unexplained = c.data.residuals.filter((r) => r.unexplained).length;
+    const knownNames = (c.data.known ?? []).filter((o) => o.likely_visible).map((o) => o.name);
+    return [
+      unexplained ? t("player.srUnexplained", { n: unexplained }) : t("player.srNothingNew"),
+      knownNames.length ? t("player.srKnown", { names: knownNames.slice(0, 4).join(", ") }) : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }, [view, changes, frames, index, t]);
+
   if (!frames.length) return null;
   const frame = frames[Math.min(index, frames.length - 1)];
   const center = centerFor(frame);
   const status = currentUrl ? statusByUrl[currentUrl] : undefined;
   const marker = markerFor ? markerFor(frame) : null;
   const sizeDeg = center?.size ?? DEFAULT_FIELD_DEG;
+  const shortDate = dateFmt({ year: "numeric", month: "short", day: "numeric" });
   // While the next frame loads, keep the last one that loaded on screen underneath it, so stepping
   // through frames never flashes to black.
   if (status === "loaded") lastShownRef.current = currentUrl;
@@ -301,48 +463,69 @@ export default function FramePlayer({
   };
   const markAt = (f, point) => setMarks((m) => addMark(m, makeMark(f, point)));
 
+  const dateText = frame.time_start ? shortDate.format(new Date(frame.time_start)) : t("player.dateUnknown");
   const altText =
     view === "changes"
-      ? `What changed in the SPHEREx band ${frame.detector ?? "?"} image from ${frame.time_start ?? "unknown date"}: orange brighter than usual, blue fainter`
+      ? t("player.altChanges", { band: frame.detector ?? "?", date: dateText })
       : renderer.key === "color"
-        ? `SPHEREx colour image from ${frame.time_start ?? "unknown date"}`
-        : `SPHEREx band ${frame.detector ?? "?"} image from ${frame.time_start ?? "unknown date"}`;
+        ? t("player.altColor", { date: dateText })
+        : t("player.altGrey", { band: frame.detector ?? "?", date: dateText });
+
+  // For "Download animation": the frames of the current view, with the ring and marks drawn in.
+  const exportFrames = () => {
+    const list = view === "changes" ? diffUrls : pictureUrls;
+    const stamp = dateFmt({ year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    return frames.map((f, i) => {
+      const c = centerRef.current(f);
+      const k = frameKey(f);
+      return {
+        url: list?.[i],
+        date: f.time_start ? `${stamp.format(new Date(f.time_start))} UTC` : "",
+        marker: markerFor ? markerFor(f) : null,
+        marks: marks
+          .map((m) => ({ ...projectToImage(m.ra, m.dec, c.ra, c.dec, c.size ?? sizeDeg), here: m.key === k }))
+          .filter((m) => Number.isFinite(m.x)),
+      };
+    });
+  };
+  const bandName = renderer.key === "color" ? t("player.colourBands") : t("player.bandN", { band: frame.detector ?? "?" });
+  const exportTitle = `${title || label || t("player.untitled")} · SPHEREx ${bandName}${view === "changes" ? ` · ${t("view.changes")}` : ""}`;
 
   return (
-    <section className="frame-player">
-      <div className="view-switch" role="radiogroup" aria-label="What to show">
+    <section className="frame-player" ref={rootRef}>
+      <div className="view-switch" role="radiogroup" aria-label={t("player.whatToShow")}>
         {VIEWS.map((v) => {
-          const off = v.value === "changes" && !changesAvailable.ok;
-          const tooFew = v.value === "compare" && frames.length < 2;
+          const off = v === "changes" && !changesAvailable.ok;
+          const tooFew = v === "compare" && frames.length < 2;
           return (
             <button
-              key={v.value}
+              key={v}
               type="button"
               role="radio"
-              aria-checked={view === v.value}
+              aria-checked={view === v}
               disabled={off || tooFew}
-              title={off ? changesAvailable.reason : undefined}
+              title={off ? t("player.changesNeedFixed") : undefined}
               onClick={() => {
                 setPlaying(false);
-                setView(v.value);
+                setView(v);
               }}
             >
-              {v.label}
+              {t(`view.${v}`)}
             </button>
           );
         })}
       </div>
-      {!changesAvailable.ok && <p className="muted small">{changesAvailable.reason}</p>}
+      {!changesAvailable.ok && <p className="muted small">{t("player.changesNeedFixed")}</p>}
 
       <div className="frame-view">
         {view === "changes" && reference.status === "loading" && (
           <div className="frame-skeleton">
             <SearchProgress
-              label="Working out the usual sky from SPHEREx's other visits…"
+              label={t("player.refLabel")}
               expectedSeconds={sizeDeg >= 1 ? 40 : 20}
-              typical="usually 10–40 s the first time, then instant"
-              slowNote="Gathering up to 25 earlier and later images of this spot from IRSA. Still working…"
-              verySlowNote="IRSA is slow right now. You can switch back to Picture and try again in a minute."
+              typical={t("player.refTypical")}
+              slowNote={t("player.refSlow")}
+              verySlowNote={t("player.refVerySlow")}
             />
           </div>
         )}
@@ -350,26 +533,24 @@ export default function FramePlayer({
           <div className="frame-error" role="alert">
             <p>{reference.error}</p>
             <button type="button" className="btn btn-ghost btn-small" onClick={() => setReference({ status: "idle" })}>
-              Try again
+              {t("common.tryAgain")}
             </button>
           </div>
         )}
         {view !== "changes" && !ready && (
           <div className="frame-skeleton">
             <SearchProgress
-              label="Preparing images…"
+              label={t("player.preparing")}
               expectedSeconds={sizeDeg >= 1 ? 12 : 6}
-              typical={sizeDeg >= 1 ? "usually 5–15 s" : "usually 3–8 s"}
-              slowNote="IRSA is taking longer than usual to cut out this image. Still working…"
-              verySlowNote="IRSA seems busy right now. It usually recovers within a minute or two; you can keep waiting or try a smaller field of view."
+              typical={sizeDeg >= 1 ? t("player.preparingTypicalBig") : t("player.preparingTypical")}
+              slowNote={t("player.preparingSlow")}
+              verySlowNote={t("player.preparingVerySlow")}
             />
           </div>
         )}
         {ready && status === "error" && (
           <div className="frame-error" role="alert">
-            {view === "changes"
-              ? "Couldn't compare this frame with the usual sky (it may only partly cover this patch). Try the next one."
-              : "IRSA couldn't make a cutout for this frame. Try the next one."}
+            {view === "changes" ? t("player.diffFailed") : t("player.cutoutFailed")}
           </div>
         )}
         {ready && status !== "error" && urls && (
@@ -391,12 +572,12 @@ export default function FramePlayer({
                 <img
                   className="frame-compare is-loaded"
                   src={pictureUrls[cmpIndex]}
-                  alt={`SPHEREx image from ${cmpFrame.time_start}, shown on the left for comparison`}
+                  alt={t("player.altCompare", { date: shortDate.format(new Date(cmpFrame.time_start)) })}
                   style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
                 />
                 <span className="compare-divider" style={{ left: `${split}%` }} aria-hidden="true" />
-                <span className="compare-tag compare-left overlay-chip">{DATE_FMT.format(new Date(cmpFrame.time_start))}</span>
-                <span className="compare-tag compare-right overlay-chip">{DATE_FMT.format(new Date(frame.time_start))}</span>
+                <span className="compare-tag compare-left overlay-chip">{shortDate.format(new Date(cmpFrame.time_start))}</span>
+                <span className="compare-tag compare-right overlay-chip">{shortDate.format(new Date(frame.time_start))}</span>
                 <input
                   className="compare-range"
                   type="range"
@@ -404,7 +585,7 @@ export default function FramePlayer({
                   max={100}
                   value={split}
                   onChange={(e) => setSplit(Number(e.target.value))}
-                  aria-label="Move the divider between the two images"
+                  aria-label={t("player.compareDivider")}
                 />
               </>
             )}
@@ -417,11 +598,7 @@ export default function FramePlayer({
                 showAllSpots={showAllSpots}
                 marks={marks}
                 currentKey={key}
-                onSpotClick={
-                  flagging
-                    ? (spot) => markAt(frame, { ra: spot.ra, dec: spot.dec })
-                    : undefined
-                }
+                onSpotClick={flagging ? (spot) => markAt(frame, { ra: spot.ra, dec: spot.dec }) : undefined}
               />
             )}
             {status === "loaded" && view === "compare" && marker && (
@@ -432,15 +609,16 @@ export default function FramePlayer({
             <FrameOverlay sizeDeg={sizeDeg} />
             {status === undefined && (
               <span className="frame-loading" aria-live="polite">
-                Loading…
+                {t("player.loading")}
               </span>
             )}
           </div>
         )}
       </div>
-      {scale.status === "failed" && view === "picture" && (
-        <p className="muted small">Couldn't measure a shared brightness scale, so each frame is scaled on its own.</p>
-      )}
+      <p className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {announcement} {changeSummary}
+      </p>
+      {scale.status === "failed" && view === "picture" && <p className="muted small">{t("player.scaleFailed")}</p>}
       <TimeSlider
         frames={frames}
         index={index}
@@ -450,7 +628,7 @@ export default function FramePlayer({
         }}
       />
       <div className="player-controls">
-        <button type="button" className="btn btn-icon" onClick={() => step(-1)} disabled={frames.length < 2} aria-label="Previous frame">
+        <button type="button" className="btn btn-icon" onClick={() => step(-1)} disabled={frames.length < 2} aria-label={t("player.prev")} title={t("player.prevKey")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </button>
         <button
@@ -458,68 +636,69 @@ export default function FramePlayer({
           className="btn btn-primary btn-play"
           onClick={() => setPlaying((p) => !p)}
           disabled={frames.length < 2 || !ready || view === "compare"}
+          title={t("player.playKey")}
         >
           {playing ? (
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
           ) : (
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" /></svg>
           )}
-          {playing ? "Pause" : "Play"}
+          {playing ? t("player.pause") : t("player.play")}
         </button>
-        <button type="button" className="btn btn-icon" onClick={() => step(1)} disabled={frames.length < 2} aria-label="Next frame">
+        <button type="button" className="btn btn-icon" onClick={() => step(1)} disabled={frames.length < 2} aria-label={t("player.next")} title={t("player.nextKey")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
         </button>
-        <div className="speed" role="radiogroup" aria-label="Playback speed">
-          {[
-            [1500, "Slow"],
-            [700, "Normal"],
-            [300, "Fast"],
-          ].map(([ms, label]) => (
+        <div className="speed" role="radiogroup" aria-label={t("player.speed")}>
+          {SPEEDS.map(([ms, name]) => (
             <button key={ms} type="button" role="radio" aria-checked={intervalMs === ms} onClick={() => setIntervalMs(ms)}>
-              {label}
+              {t(`player.speed.${name}`)}
             </button>
           ))}
         </div>
       </div>
+      <p className="muted small keyboard-hint">{t("player.keyboardHint")}</p>
 
       {view === "compare" && (
         <label className="field compare-pick">
-          <span className="field-label">Compare with (left side)</span>
+          <span className="field-label">{t("player.compareWith")}</span>
           <select value={cmpIndex} onChange={(e) => setCompareIndex(Number(e.target.value))}>
             {frames.map((f, i) => (
               <option key={frameKey(f)} value={i}>
-                Frame {i + 1} · {DATE_FMT.format(new Date(f.time_start))}
-                {i === index ? " (the one on screen)" : ""}
+                {t("player.compareOption", { i: i + 1, date: shortDate.format(new Date(f.time_start)) })}
+                {i === index ? ` ${t("player.compareOnScreen")}` : ""}
               </option>
             ))}
           </select>
-          <span className="muted small">
-            Drag across the picture to slide between the two. The slider above picks the right-hand frame.
-          </span>
+          <span className="muted small">{t("player.compareHint")}</span>
         </label>
       )}
 
       <div className="view-options">
-        <div className="speed" role="radiogroup" aria-label="How pixels are drawn">
+        <div className="speed" role="radiogroup" aria-label={t("player.pixels")}>
           <button type="button" role="radio" aria-checked={!smooth} onClick={() => setSmooth(false)}>
-            Sharp pixels
+            {t("player.sharp")}
           </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={smooth}
-            onClick={() => setSmooth(true)}
-            title="Blends neighbouring pixels on screen. The data is unchanged: each real SPHEREx pixel is still 6.15″."
-          >
-            Smoothed
+          <button type="button" role="radio" aria-checked={smooth} onClick={() => setSmooth(true)} title={t("player.smoothTitle")}>
+            {t("player.smoothed")}
           </button>
         </div>
         <label className="check">
           <input type="checkbox" checked={showKnown} onChange={(e) => setShowKnown(e.target.checked)} />
-          <span>Label known asteroids &amp; comets</span>
+          <span>{t("player.labelKnown")}</span>
         </label>
-        {smooth && <span className="muted small">Smoothed for display only. Real detail is 6.15″ per pixel.</span>}
+        {smooth && <span className="muted small">{t("player.smoothNote")}</span>}
       </div>
+
+      <ShareBar
+        exportFrames={exportFrames}
+        title={exportTitle}
+        label={label || title}
+        band={renderer.key === "color" ? "color" : frame.detector}
+        sizeDeg={sizeDeg}
+        delayMs={intervalMs}
+        smooth={smooth}
+        disabled={!ready || !urls || frames.length < 2}
+      />
 
       {view === "changes" && (
         <ChangesPanel
@@ -583,6 +762,7 @@ export default function FramePlayer({
           setIndex(i);
         }}
       />
+      {spectrum && <Spectrum {...spectrum} anchorMjd={frame.mjd_start} />}
       {details && details(frame, index)}
     </section>
   );

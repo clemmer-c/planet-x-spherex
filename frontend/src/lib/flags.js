@@ -54,3 +54,27 @@ export const STATUS_LABELS = {
   confirmed: "Confirmed",
   rejected: "Rejected",
 };
+
+// The site's verdict on a flag, in the page's language. The server sends the same text in English
+// (backend services/flags.py assess); it's rebuilt here from the flag's fields so it can be translated.
+export function statusDetail(t, flag) {
+  const n = flag.n_frames ?? 0;
+  switch (flag.status) {
+    case "known":
+      return t("flagStatus.detail.known", { name: flag.known_name ?? "" });
+    case "needs-more-frames":
+      return t("flagStatus.detail.needs", { n, more: Math.max(1, FRAMES_NEEDED - n) });
+    case "stationary":
+      return t("flagStatus.detail.stationary");
+    case "inconsistent":
+      return t("flagStatus.detail.inconsistent");
+    case "candidate":
+      return t("flagStatus.detail.candidate", { n });
+    case "confirmed":
+      return t("flagStatus.detail.confirmed");
+    case "rejected":
+      return t("flagStatus.detail.rejected");
+    default:
+      return flag.status_detail ?? "";
+  }
+}

@@ -1,35 +1,35 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchAdminFlags, fetchDiscoveryLog, moderateFlag } from "../api/client.js";
-import { FRAMES_NEEDED, STATUS_LABELS } from "../lib/flags.js";
+import { FRAMES_NEEDED, STATUS_LABELS, statusDetail } from "../lib/flags.js";
 import { formatRaDec } from "../lib/coords.js";
+import { useI18n } from "../i18n/I18n.jsx";
 
 // The public Discovery log: everything visitors have flagged, newest first, with the site's verdict.
 // Positions, dates and verdicts are public at once; names and notes after the team approves them.
 // Open the page with #admin at the end of the address to moderate (needs the ADMIN_TOKEN).
-const DATE_FMT = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
-const FILTERS = [
-  { value: "all", label: "All" },
-  { value: "candidate", label: "Candidates" },
-  { value: "confirmed", label: "Confirmed" },
-  { value: "known", label: "Known objects" },
-  { value: "other", label: "Other" },
-];
+const DAY = { year: "numeric", month: "short", day: "numeric" };
+const FILTERS = ["all", "candidate", "confirmed", "known", "other"];
 const ORDER = ["confirmed", "candidate", "known", "needs-more-frames", "stationary", "inconsistent", "rejected"];
 
-function dateRange(a, b) {
+function dateRange(fmt, a, b) {
   if (!a) return "";
-  const da = DATE_FMT.format(new Date(a));
-  const db = b ? DATE_FMT.format(new Date(b)) : da;
+  const da = fmt.format(new Date(a));
+  const db = b ? fmt.format(new Date(b)) : da;
   return da === db ? da : `${da} – ${db}`;
 }
 
-function describeMotion(f) {
+function describeMotion(t, f) {
   if (f.rate_arcsec_per_hour == null || f.n_frames < 2) return null;
   const px = f.rate_arcsec_per_hour / 6.15;
-  return `moving ${f.rate_arcsec_per_hour.toFixed(f.rate_arcsec_per_hour < 10 ? 1 : 0)}″ per hour (${px.toFixed(px < 1 ? 2 : 1)} SPHEREx pixels per hour)`;
+  return t("log.motion", {
+    rate: f.rate_arcsec_per_hour.toFixed(f.rate_arcsec_per_hour < 10 ? 1 : 0),
+    px: px.toFixed(px < 1 ? 2 : 1),
+  });
 }
 
 export default function DiscoveryLog({ highlightId, onOpen }) {
+  const { t, rich, dateFmt } = useI18n();
+  const DATE_FMT = dateFmt(DAY);
   const [state, setState] = useState({ status: "loading", data: null, error: null });
   const [filter, setFilter] = useState("all");
   const admin = typeof window !== "undefined" && window.location.hash === "#admin";
@@ -67,50 +67,41 @@ export default function DiscoveryLog({ highlightId, onOpen }) {
   return (
     <div className="discovery-log">
       <div className="result-heading">
-        <h2>Discovery log</h2>
-        <p className="blurb">
-          Everything visitors have flagged as moving, newest first. Clyde Tombaugh found Pluto in 1930 by blinking between
-          photographs of the same stars; here anyone can do the same with SPHEREx.
-        </p>
-        <p className="muted small">
-          Each flag is checked automatically: it must be marked in at least {FRAMES_NEEDED} frames, move along one steady
-          straight path, and not be a known asteroid or comet (checked with SkyBoT). What passes is a <em>candidate</em>;
-          the team then reviews candidates and marks them confirmed or rejected.
-        </p>
+        <h2>{t("log.title")}</h2>
+        <p className="blurb">{t("log.blurb")}</p>
+        <p className="muted small">{rich("log.howChecked", { n: FRAMES_NEEDED })}</p>
       </div>
 
-      <div className="log-counts" aria-label="Flags by status">
+      <div className="log-counts" aria-label={t("log.byStatus")}>
         {ORDER.filter((s) => counts[s]).map((s) => (
           <span key={s} className={`status-chip status-${s}`}>
-            {STATUS_LABELS[s]} · {counts[s]}
+            {t(`flagStatus.${s}`)} · {counts[s]}
           </span>
         ))}
-        {state.status === "ready" && !flags.length && <span className="muted small">No flags yet. Be the first!</span>}
+        {state.status === "ready" && !flags.length && <span className="muted small">{t("log.empty")}</span>}
       </div>
 
       <div className="log-toolbar">
-        <div className="speed" role="radiogroup" aria-label="Show">
+        <div className="speed" role="radiogroup" aria-label={t("log.show")}>
           {FILTERS.map((f) => (
-            <button key={f.value} type="button" role="radio" aria-checked={filter === f.value} onClick={() => setFilter(f.value)}>
-              {f.label}
+            <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}>
+              {t(`log.filter.${f}`)}
             </button>
           ))}
         </div>
         <button type="button" className="btn btn-ghost btn-small" onClick={load} disabled={state.status === "loading"}>
-          Refresh
+          {t("log.refresh")}
         </button>
       </div>
 
-      {state.status === "loading" && !state.data && <p className="muted">Loading the log…</p>}
+      {state.status === "loading" && !state.data && <p className="muted">{t("log.loading")}</p>}
       {state.status === "error" && (
         <p className="alert" role="alert">
-          Couldn't load the log: {state.error}
+          {t("log.error", { error: state.error })}
         </p>
       )}
       {state.data && !state.data.permanent && (
-        <p className="muted small">
-          Note: this server is storing flags in a temporary file, so they are cleared when it restarts.
-        </p>
+        <p className="muted small">{t("log.temporary")}</p>
       )}
 
       <ol className="log-list">
@@ -118,30 +109,30 @@ export default function DiscoveryLog({ highlightId, onOpen }) {
           <li key={f.id} id={`flag-${f.id}`} className={`log-entry${f.id === highlightId ? " is-highlight" : ""}`}>
             <div className="log-entry-top">
               <span className={`status-chip status-${f.status}`}>
-                {STATUS_LABELS[f.status] ?? f.status}
+                {t(`flagStatus.${f.status}`)}
                 {f.reviewed && " ✓"}
               </span>
-              <span className="muted small">Flagged {DATE_FMT.format(new Date(f.created_at))}</span>
+              <span className="muted small">{t("log.flagged", { date: DATE_FMT.format(new Date(f.created_at)) })}</span>
             </div>
             <p className="log-title">
-              {f.known_name ? f.known_name : f.target_label || "Unnamed spot"}
+              {f.known_name ? f.known_name : f.target_label || t("log.unnamed")}
               <span className="muted small"> · {formatRaDec({ ra: f.center_ra, dec: f.center_dec }, 3)}</span>
             </p>
             <p className="small">
-              {f.n_frames} frame{f.n_frames === 1 ? "" : "s"} · {dateRange(f.first_time, f.last_time)}
-              {describeMotion(f) && ` · ${describeMotion(f)}`}
-              {f.band && ` · band ${f.band}`}
+              {t("log.frames", { n: f.n_frames })} · {dateRange(DATE_FMT, f.first_time, f.last_time)}
+              {describeMotion(t, f) && ` · ${describeMotion(t, f)}`}
+              {f.band && ` · ${t("player.bandN", { band: f.band })}`}
             </p>
-            {f.status_detail && <p className="muted small">{f.status_detail}</p>}
+            <p className="muted small">{statusDetail(t, f)}</p>
             {(f.name || f.note) && (
               <p className="log-note small">
                 {f.note && <>“{f.note}”</>}
                 {f.name && <span className="muted"> — {f.name}</span>}
               </p>
             )}
-            {f.note_pending && <p className="muted small">Name/note waiting for a quick check.</p>}
+            {f.note_pending && <p className="muted small">{t("log.pending")}</p>}
             <button type="button" className="btn btn-ghost btn-small" onClick={() => onOpen(f)}>
-              Look at it
+              {t("log.lookAt")}
             </button>
           </li>
         ))}
@@ -152,6 +143,7 @@ export default function DiscoveryLog({ highlightId, onOpen }) {
   );
 }
 
+// The moderation panel is for the team only, so it stays in English.
 function AdminPanel({ onChanged }) {
   const [token, setToken] = useState(() => {
     try {

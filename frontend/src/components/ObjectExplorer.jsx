@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import FramePlayer from "./FramePlayer.jsx";
 import ObjectSearch from "./ObjectSearch.jsx";
 import CosmicRayHint from "./CosmicRayHint.jsx";
@@ -6,6 +6,12 @@ import SearchProgress from "./SearchProgress.jsx";
 import { ColorHint } from "./SpotExplorer.jsx";
 import useObjectTrack, { trackKey } from "../hooks/useObjectTrack.js";
 import { rendererFor } from "../lib/renderers.js";
+import { fetchObjectTrack } from "../api/client.js";
+import { SPECTRUM_SIZE_DEG, planObjectSpectrum } from "../lib/spectrum.js";
+import featured from "../data/featured.js";
+import { writeUrl } from "../lib/urlState.js";
+import { useI18n } from "../i18n/I18n.jsx";
+import { formatSpan } from "../i18n/core.js";
 import { MAX_OFFSET_DEG, closestFrameIndex, describeMotion, fixedSkyFrames, projectToImage } from "../lib/tracking.js";
 
 const CENTER = { x: 0.5, y: 0.5 };
@@ -16,10 +22,18 @@ const CENTER = { x: 0.5, y: 0.5 };
 // fixed:  every frame in which the object stays inside one fixed patch of sky, so you watch it
 //         move past the stars. The patch is centered on the object in the frame you were looking
 //         at when you switched (or the featured object's chosen date).
-export default function ObjectExplorer({ band, setBand, group, size, onSkyChange, onFootprints }) {
+//
+// boot: what a shared link asked for ({ obj, naif, featured, oview, at, frame, view }).
+// demo: the landing demo is on: open 3I/ATLAS and play it.
+export const DEMO_ID = "3i-atlas";
+
+export default function ObjectExplorer({ band, setBand, group, size, onSkyChange, onFootprints, active, boot, demo, onPlayingChange, onPicture }) {
+  const { t, pick } = useI18n();
   const [query, setQuery] = useState(null);
   const [preset, setPreset] = useState(null);
+  const [focus, setFocus] = useState(null); // date the fixed view starts on
   const [view, setView] = useState("follow");
+  const [fromLink, setFromLink] = useState(null); // { frame, view } for the player, from a shared link
   const [current, setCurrent] = useState(null); // frame on screen
   // Fixed view center: { ra, dec, time, key }. `key` ties it to one object and band, so an anchor
   // left over from a previous search is ignored instead of pointing at empty sky.
@@ -30,21 +44,45 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
   const anchorKey = trackKey(query, band, "all");
   const anchor = anchorState?.key === anchorKey ? anchorState : null;
 
-  function search(q, featuredEntry = null) {
+  function search(q, featuredEntry = null, options = {}) {
     setQuery(q);
     setPreset(featuredEntry);
     setAnchor(null);
     setCurrent(null);
-    if (featuredEntry) {
-      setBand(featuredEntry.band);
-      setView(featuredEntry.view);
-    } else {
-      setView("follow");
-    }
+    setFocus(options.at ?? featuredEntry?.focus ?? null);
+    setFromLink(options.player ?? null);
+    if (featuredEntry && !options.keepBand) setBand(featuredEntry.band);
+    setView(options.view ?? featuredEntry?.view ?? "follow");
   }
+
+  // A shared link: open the object, view and date it names (once, on the first render).
+  const booted = useRef(false);
+  useEffect(() => {
+    if (booted.current || !boot) return;
+    booted.current = true;
+    const entry = featured.find((f) => f.id === boot.featured) ?? null;
+    const q = boot.naif != null ? { naif_id: boot.naif } : boot.obj ? { name: boot.obj } : entry?.query;
+    if (!q) return;
+    search(q, entry, {
+      view: boot.oview,
+      at: boot.at,
+      keepBand: true, // the link's band is already set by App
+      player: { frame: boot.frame, view: boot.view },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boot]);
+
+  // The landing demo: 3I/ATLAS crossing the stars.
+  useEffect(() => {
+    if (!demo || preset?.id === DEMO_ID) return;
+    const entry = featured.find((f) => f.id === DEMO_ID);
+    if (entry) search(entry.query, entry);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo]);
 
   function switchView(next) {
     if (next === view) return;
+    setFromLink(null);
     if (next === "fixed" && current?.object_ra != null) {
       setAnchor({ ra: current.object_ra, dec: current.object_dec, time: current.time_start, key: anchorKey });
     }
@@ -59,9 +97,9 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
     // itself is part of the fixed view.
     const usable = all.frames.filter((fr) => fr.offset_deg == null || fr.offset_deg < MAX_OFFSET_DEG);
     const pool = usable.length ? usable : all.frames;
-    const f = pool[closestFrameIndex(pool, preset?.focus)];
+    const f = pool[closestFrameIndex(pool, focus)];
     setAnchor({ ra: f.object_ra, dec: f.object_dec, time: f.time_start, key: anchorKey });
-  }, [view, anchor, all.frames, preset, anchorKey]);
+  }, [view, anchor, all.frames, focus, anchorKey]);
 
   const fixedFrames = useMemo(
     () => (anchor ? fixedSkyFrames(all.frames, anchor, size) : []),
@@ -84,11 +122,43 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
     () =>
       view === "fixed"
         ? { ok: true }
-        : { ok: false, reason: "\u201cWhat changed\u201d compares one patch of sky over time: switch the view to \u201cFixed patch of sky\u201d to use it." },
+        : { ok: false },
     [view],
   );
   const flagContext = useMemo(() => ({ mode: "object", targetLabel: follow.object?.name ?? null }), [follow.object]);
   const renderer = useMemo(() => rendererFor(band), [band]);
+  // Spectrum: the object's images in all six bands from one visit (a few weeks), measured at its
+  // predicted position. One MOST search serves every band, so this reuses the cached search.
+  const spectrum = useMemo(() => {
+    if (!query) return null;
+    return {
+      kind: "object",
+      planner: async ({ perBand, mjd, signal }) => {
+        const r = await fetchObjectTrack(query, { group: "all" }, { signal });
+        const usable = r.frames.filter((f) => f.object_ra != null && (f.offset_deg == null || f.offset_deg < MAX_OFFSET_DEG));
+        const { frames: chosen, visit } = planObjectSpectrum(usable, mjd ?? usable[0]?.mjd_start, perBand);
+        return {
+          visit,
+          jobs: chosen.map((frame) => {
+            const where = { ra: frame.object_ra, dec: frame.object_dec };
+            return { frame, target: where, center: { ...where, size: SPECTRUM_SIZE_DEG } };
+          }),
+        };
+      },
+    };
+  }, [query]);
+
+  // Keep the object, view and date in the address bar while this mode is on screen.
+  useEffect(() => {
+    if (!active) return;
+    writeUrl({
+      obj: query?.naif_id == null ? query?.name ?? null : null,
+      naif: query?.naif_id ?? null,
+      featured: preset?.id ?? null,
+      oview: query ? view : null,
+      at: query && view === "fixed" ? anchor?.time ?? null : null,
+    });
+  }, [active, query, preset, view, anchor]);
   const initialIndex = useMemo(() => {
     if (view === "fixed") return anchor ? closestFrameIndex(fixedFrames, anchor.time) : 0;
     // Coming back from the fixed view: stay near the same date. Otherwise the featured date, or the start.
@@ -122,34 +192,32 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
       <dl className="object-details">
         {frame.sun_distance_au != null && (
           <>
-            <dt>Distance from the Sun</dt>
-            <dd>{frame.sun_distance_au.toFixed(2)} AU</dd>
+            <dt>{t("object.sunDistance")}</dt>
+            <dd>{t("object.au", { d: frame.sun_distance_au.toFixed(2) })}</dd>
           </>
         )}
         {frame.earth_distance_au != null && (
           <>
-            <dt>Distance from Earth</dt>
+            <dt>{t("object.earthDistance")}</dt>
             <dd>
-              {frame.earth_distance_au.toFixed(2)} AU
-              <span className="muted"> · light takes {((frame.earth_distance_au * 499) / 60).toFixed(0)} min</span>
+              {t("object.au", { d: frame.earth_distance_au.toFixed(2) })}
+              <span className="muted"> · {t("object.lightTime", { m: ((frame.earth_distance_au * 499) / 60).toFixed(0) })}</span>
             </dd>
           </>
         )}
         {frame.predicted_vmag != null && (
           <>
-            <dt>Predicted brightness</dt>
+            <dt>{t("object.predicted")}</dt>
             <dd>
-              magnitude {frame.predicted_vmag.toFixed(1)}
-              <span className="muted"> · visible light</span>
+              {t("known.mag", { m: frame.predicted_vmag.toFixed(1) })}
+              <span className="muted"> · {t("object.visibleLight")}</span>
             </dd>
           </>
         )}
         {motion && (
           <>
-            <dt>Moved since last frame</dt>
-            <dd>
-              {motion.pixels.toFixed(1)} pixels ({motion.arcsec.toFixed(0)}″) in {formatHours(motion.hours)}
-            </dd>
+            <dt>{t("object.moved")}</dt>
+            <dd>{t("object.movedValue", { px: motion.pixels.toFixed(1), arcsec: motion.arcsec.toFixed(0), time: formatSpan(t, motion.hours) })}</dd>
           </>
         )}
       </dl>
@@ -162,24 +230,21 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
 
       {!query && (
         <div className="empty-state">
-          <h2>Follow something that moves</h2>
-          <p>
-            Search for a comet, asteroid or planet, or start with one of the featured objects. SPHEREx images are
-            lined up in time so you can watch it travel across the stars.
-          </p>
+          <h2>{t("object.emptyTitle")}</h2>
+          <p>{t("object.emptyText")}</p>
         </div>
       )}
 
       {query && (
         <fieldset className="segmented view-toggle">
-          <legend className="field-label">View</legend>
+          <legend className="field-label">{t("object.view")}</legend>
           <label>
             <input type="radio" name="view" checked={view === "follow"} onChange={() => switchView("follow")} />
-            <span>Follow the object</span>
+            <span>{t("object.follow")}</span>
           </label>
           <label>
             <input type="radio" name="view" checked={view === "fixed"} onChange={() => switchView("fixed")} />
-            <span>Fixed patch of sky</span>
+            <span>{t("object.fixed")}</span>
           </label>
         </fieldset>
       )}
@@ -187,27 +252,23 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
       {follow.object && (
         <div className="result-heading object-heading" key={follow.object.name}>
           <h2>{follow.object.name}</h2>
-          {preset?.blurb && <p className="blurb">{preset.blurb}</p>}
-          {preset && band !== "color" && (
-            <p className="muted small">
-              Opened in band {preset.band}, where this one is easiest to see. Switch to Colour above at any time.
-            </p>
-          )}
+          {preset?.blurb && <p className="blurb">{pick(`featured.${preset.id}.blurb`, preset.blurb)}</p>}
+          {preset && band !== "color" && <p className="muted small">{t("object.openedIn", { band: preset.band })}</p>}
           <p className="muted">
             {view === "follow"
-              ? `The object stays in the ring while the stars behind it change. Showing ${follow.frames.length} of ${follow.totalFrames} images in this band.`
-              : `The stars stay put and the ring marks the object. ${fixedFrames.length} images keep it in this patch of sky.`}
+              ? t("object.followNote", { n: follow.frames.length, total: follow.totalFrames })
+              : t("object.fixedNote", { n: fixedFrames.length })}
           </p>
         </div>
       )}
 
       {loading && (
         <SearchProgress
-          label="Asking IRSA where this object was during every SPHEREx exposure…"
+          label={t("object.searching")}
           expectedSeconds={20}
-          typical="usually 5–25 s the first time, instant once cached"
-          slowNote="This one is taking a while: IRSA works out the object's orbit and checks every SPHEREx exposure. Still working…"
-          verySlowNote="IRSA's moving-object service is busy right now. The search will keep going for up to three minutes. The featured objects above are usually ready straight away."
+          typical={t("object.searchTypical")}
+          slowNote={t("object.searchSlow")}
+          verySlowNote={t("object.searchVerySlow")}
         />
       )}
       {error && !follow.matches && (
@@ -216,7 +277,7 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
         </p>
       )}
       {!loading && !error && follow.object && follow.frames.length === 0 && (
-        <p className="muted">SPHEREx hasn't released any images of this object in this band yet. Try another band.</p>
+        <p className="muted">{t("object.noImages")}</p>
       )}
 
       {!loading && frames.length > 0 && (
@@ -232,7 +293,16 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
           renderer={renderer}
           changesAvailable={changesAvailable}
           flagContext={flagContext}
-          subject="the object's predicted position"
+          subject={t("subject.object")}
+          spectrum={spectrum && { ...spectrum, subject: t("subject.object") }}
+          active={active}
+          initialView={fromLink?.view ?? "picture"}
+          initialFrameKey={fromLink?.frame ?? null}
+          autoPlay={Boolean(demo) && preset?.id === DEMO_ID}
+          onPlayingChange={onPlayingChange}
+          onPicture={demo && preset?.id === DEMO_ID ? onPicture : undefined}
+          title={preset?.label ?? follow.object?.name}
+          label={preset?.label ?? follow.object?.name}
         />
       )}
       {!loading && frames.length > 0 && band === "color" && <ColorHint />}
@@ -244,22 +314,13 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
             setAnchor({ ra: current.object_ra, dec: current.object_dec, time: current.time_start, key: anchorKey })
           }
         >
-          Center the view here
+          {t("object.centerHere")}
         </button>
       )}
       {view === "fixed" && !loading && anchor && fixedFrames.length <= 1 && (
-        <p className="muted">
-          {fixedFrames.length === 0 ? "No images" : "Only one image"} keep the object in this patch of sky. Pick
-          another frame in the follow view and switch back, or try another band.
-        </p>
+        <p className="muted">{fixedFrames.length === 0 ? t("object.noneFixed") : t("object.oneFixed")}</p>
       )}
       {!loading && frames.length > 0 && <CosmicRayHint />}
     </div>
   );
-}
-
-function formatHours(h) {
-  if (h < 1) return `${Math.round(h * 60)} minutes`;
-  if (h < 48) return `${h.toFixed(1)} hours`;
-  return `${(h / 24).toFixed(1)} days`;
 }

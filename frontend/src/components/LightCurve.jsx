@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchPhotometry } from "../api/client.js";
 import { formatMicrons } from "../lib/bands.js";
 import { RAMP_STOPS, measureOrder, niceTicks, rampColor, timeRange, timeTicks, valueRange } from "../lib/lightcurve.js";
+import { useI18n } from "../i18n/I18n.jsx";
 
 // "Brightness over time": how bright the target was in each frame (backend services/photometry.py).
 //
@@ -17,16 +18,6 @@ const CONCURRENCY = 2;
 const FULL_HEIGHT = 240;
 const SHORT_HEIGHT = 80; // only "too bright" markers, no values to plot
 const M = { left: 56, right: 14, top: 36, bottom: 30 };
-const DAY_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-const MONTH_FMT = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
-const FULL_FMT = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "UTC",
-});
 
 function formatFlux(v) {
   const a = Math.abs(v);
@@ -34,6 +25,10 @@ function formatFlux(v) {
 }
 
 export default function LightCurve({ frames, index, centerFor, targetFor, band, subject, defaultOpen = false, onSelect }) {
+  const { t, rich, dateFmt } = useI18n();
+  const DAY_FMT = dateFmt({ month: "short", day: "numeric" });
+  const MONTH_FMT = dateFmt({ month: "short", year: "numeric" });
+  const FULL_FMT = dateFmt({ year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const [open, setOpen] = useState(defaultOpen);
   const [points, setPoints] = useState({}); // frame index -> measurement
   const [limit, setLimit] = useState(AUTO_LIMIT);
@@ -158,25 +153,20 @@ export default function LightCurve({ frames, index, centerFor, targetFor, band, 
   return (
     <details className="lightcurve" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
-        <span className="field-label">Brightness over time</span>{" "}
+        <span className="field-label">{t("lightcurve.title")}</span>{" "}
         <span className="muted small">
-          {open ? `band ${band ?? "?"}, measured at ${subject ?? "the centre of the picture"}` : "measure it in every frame"}
+          {open ? t("lightcurve.summaryOpen", { band: band ?? "?", subject: subject ?? t("spectrum.centre") }) : t("lightcurve.summaryClosed")}
         </span>
       </summary>
 
       <div className="lightcurve-body" ref={boxRef}>
         {pending > 0 && (
           <p className="muted small" aria-live="polite">
-            Measuring… {list.length - pending} of {Math.min(frames.length, limit)} frames done
+            {t("lightcurve.measuring", { done: list.length - pending, total: Math.min(frames.length, limit) })}
           </p>
         )}
         {!pending && list.length > 0 && !measured.length && tooBright.length > 0 && (
-          <p className="small hint">
-            <strong>Too bright to measure.</strong> This star overflows SPHEREx's detectors in every frame: its brightest
-            pixels hit the maximum the detector can record, so the true brightness is unknown. (The white core in the picture
-            is filled in for display.) SPHEREx is built to map faint things; very bright stars are better measured by
-            other telescopes.
-          </p>
+          <p className="small hint">{rich("lightcurve.allTooBright")}</p>
         )}
 
         {xr && (yr || tooBright.length > 0) && (
@@ -186,7 +176,7 @@ export default function LightCurve({ frames, index, centerFor, targetFor, band, 
               height={HEIGHT}
               viewBox={`0 0 ${width} ${HEIGHT}`}
               role="img"
-              aria-label={`Brightness of the target in ${measured.length} frames${tooBright.length ? `; ${tooBright.length} too bright to measure` : ""}. A table follows.`}
+              aria-label={t("lightcurve.aria", { n: measured.length, bright: tooBright.length ? t("lightcurve.ariaBright", { n: tooBright.length }) : "" })}
             >
               {yr &&
                 yTicks.map((v) => (
@@ -211,7 +201,7 @@ export default function LightCurve({ frames, index, centerFor, targetFor, band, 
 
               {tooBright.length > 0 && (
                 <text className="lc-note" x={M.left} y={12} textAnchor="start">
-                  ▽ too bright to measure
+                  ▽ {t("lightcurve.tooBright")}
                 </text>
               )}
               {tooBright.map((p) => (
@@ -244,7 +234,7 @@ export default function LightCurve({ frames, index, centerFor, targetFor, band, 
                   top: hovered.status === "ok" ? Math.max(0, Y(hovered.flux) - 30) : 0,
                 }}
               >
-                <strong>Frame {hovered.i + 1}</strong>
+                <strong>{t("slider.count", { i: hovered.i + 1 })}</strong>
                 <span>{FULL_FMT.format(new Date(hovered.t))} UTC</span>
                 {hovered.status === "ok" ? (
                   <>
@@ -252,12 +242,12 @@ export default function LightCurve({ frames, index, centerFor, targetFor, band, 
                       {formatFlux(hovered.flux)} ± {formatFlux(hovered.err)} mJy
                       {hovered.ab != null && ` · AB ${hovered.ab.toFixed(2)}`}
                     </span>
-                    <span>seen at {formatMicrons(hovered.wl)}</span>
+                    <span>{t("lightcurve.seenAt", { wl: formatMicrons(hovered.wl) })}</span>
                   </>
                 ) : (
-                  <span>too bright to measure</span>
+                  <span>{t("lightcurve.tooBright")}</span>
                 )}
-                <span className="muted">click to show this frame</span>
+                <span className="muted">{t("lightcurve.clickToShow")}</span>
               </div>
             )}
           </div>
@@ -265,35 +255,31 @@ export default function LightCurve({ frames, index, centerFor, targetFor, band, 
 
         {wlMin != null && wlMax > wlMin && (
           <div className="lc-legend small">
-            <span className="muted">Dot colour = wavelength seen</span>
+            <span className="muted">{t("lightcurve.dotColour")}</span>
             <span>{formatMicrons(wlMin)}</span>
             <span className="lc-ramp" style={{ background: `linear-gradient(90deg, ${RAMP_STOPS.join(", ")})` }} aria-hidden="true" />
             <span>{formatMicrons(wlMax)}</span>
           </div>
         )}
         {measured.length > 1 && (
-          <p className="muted small">
-            Each dot is one frame; the bars show the measurement uncertainty. Every frame sees the target at a slightly different
-            wavelength, and most stars are brighter at some infrared wavelengths than others, so compare dots of a similar colour
-            before deciding it changed.
-          </p>
+          <p className="muted small">{t("lightcurve.explain")}</p>
         )}
         {frames.length > limit && !pending && (
           <button type="button" className="btn btn-ghost btn-small" onClick={() => setLimit(frames.length)}>
-            Measured {Math.min(limit, frames.length)} of {frames.length} frames · measure all
+            {t("lightcurve.measureAll", { n: Math.min(limit, frames.length), total: frames.length })}
           </button>
         )}
 
         {list.length > 0 && !pending && (
           <details className="lc-table">
-            <summary className="small">Show as a table</summary>
+            <summary className="small">{t("common.showTable")}</summary>
             <table className="small">
               <thead>
                 <tr>
-                  <th scope="col">Frame</th>
-                  <th scope="col">Date (UTC)</th>
-                  <th scope="col">Brightness (mJy)</th>
-                  <th scope="col">Wavelength</th>
+                  <th scope="col">{t("slider.frame")}</th>
+                  <th scope="col">{t("lightcurve.colDate")}</th>
+                  <th scope="col">{t("lightcurve.colBrightness")}</th>
+                  <th scope="col">{t("spectrum.colWavelength")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -305,10 +291,10 @@ export default function LightCurve({ frames, index, centerFor, targetFor, band, 
                       {p.status === "ok"
                         ? `${formatFlux(p.flux)} ± ${formatFlux(p.err)}`
                         : p.status === "saturated"
-                          ? "too bright"
+                          ? t("lightcurve.tooBrightShort")
                           : p.status === "off_image"
-                            ? "off the image"
-                            : "couldn't measure"}
+                            ? t("lightcurve.offImage")
+                            : t("lightcurve.couldntMeasure")}
                     </td>
                     <td>{p.wl != null ? formatMicrons(p.wl) : "–"}</td>
                   </tr>

@@ -1,40 +1,96 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Starfield from "./components/Starfield.jsx";
 import ModeSwitch from "./components/ModeSwitch.jsx";
 import SkyViewer from "./components/SkyViewer.jsx";
 import SpotExplorer from "./components/SpotExplorer.jsx";
 import ObjectExplorer from "./components/ObjectExplorer.jsx";
 import DiscoveryLog from "./components/DiscoveryLog.jsx";
+import Tour from "./components/Tour.jsx";
+import InfoPage from "./components/InfoPage.jsx";
 import { DEFAULT_FIELD_DEG, FIELD_SIZES } from "./api/client.js";
 import { bandRangeLabel } from "./lib/bands.js";
+import { initialState, openedWithState, takeInitial, writeUrl } from "./lib/urlState.js";
+import featuredSpots from "./data/featuredSpots.js";
+import { SOURCE_URL } from "./data/site.js";
+import { useI18n } from "./i18n/I18n.jsx";
 
 // "color" puts three bands in the red, green and blue channels (see lib/renderers.js); the frame
 // list still comes from one band, and the backend finds the matching images in the other two.
 // A band is a range of wavelengths; each image shows one narrow slice of it, and the exact slice
 // is shown under the picture (components/SpectralReadout.jsx).
-const BANDS = [
-  { value: "color", label: "Colour · bands 5, 3, 1" },
-  ...[1, 2, 3, 4, 5, 6].map((b) => ({ value: b, label: `Band ${b} · one slice of ${bandRangeLabel(b)}` })),
-];
+const BANDS = ["color", 1, 2, 3, 4, 5, 6];
+const GROUPS = ["period", "pass", "all"];
+const SPOT_KEYS = { ra: null, dec: null, label: null, spot: null };
+const OBJECT_KEYS = { obj: null, naif: null, featured: null, oview: null, at: null };
+const VISITED_KEY = "spherex-visited";
 
-const GROUPS = [
-  { value: "period", label: "One every few days" },
-  { value: "pass", label: "One per 6-month sky pass" },
-  { value: "all", label: "Every image" },
-];
+function firstVisit() {
+  try {
+    return !localStorage.getItem(VISITED_KEY);
+  } catch {
+    return false; // storage blocked: don't risk auto-playing on every visit
+  }
+}
+
+function rememberVisit() {
+  try {
+    localStorage.setItem(VISITED_KEY, "1");
+  } catch {
+    /* fine */
+  }
+}
+
+// What the page opens on: a shared link's view, else the landing demo on a first visit.
+function bootState() {
+  const s = initialState();
+  const target =
+    s.ra != null && s.dec != null
+      ? (() => {
+          const spot = featuredSpots.find((f) => f.id === s.spot);
+          return spot ? { ...spot.target, featuredId: spot.id } : { ra: s.ra, dec: s.dec, label: s.label ?? "" };
+        })()
+      : null;
+  const linked = openedWithState();
+  const demo = !linked && window.location.hash !== "#admin" && firstVisit();
+  const mode = window.location.hash === "#admin" ? "log" : s.mode ?? (demo ? "object" : "spot");
+  return {
+    mode,
+    target,
+    band: s.band ?? (demo ? 3 : "color"),
+    group: s.group ?? "period",
+    fov: FIELD_SIZES.some((f) => f.value === s.fov) ? s.fov : DEFAULT_FIELD_DEG,
+    demo,
+    player: { frame: takeInitial("frame"), view: takeInitial("view") },
+    object: { obj: s.obj, naif: s.naif, featured: s.featured, oview: s.oview, at: s.at },
+  };
+}
 
 export default function App() {
-  const [mode, setMode] = useState(() => (window.location.hash === "#admin" ? "log" : "spot")); // "spot" | "object" | "log"
+  const { t, lang, setLang, languages } = useI18n();
+  const [boot] = useState(bootState);
+  const [mode, setMode] = useState(boot.mode); // "spot" | "object" | "log" | "methods" | "about"
   const [aladin, setAladin] = useState(null);
-  const [target, setTarget] = useState(null);
-  const [band, setBand] = useState("color");
-  const [group, setGroup] = useState("period");
+  const [target, setTarget] = useState(boot.target);
+  const [band, setBand] = useState(boot.band);
+  const [group, setGroup] = useState(boot.group);
   const [skyOverlay, setSkyOverlay] = useState(null);
   const [footprints, setFootprints] = useState([]);
   const [expanded, setExpanded] = useState(false);
-  const [fieldDeg, setFieldDeg] = useState(DEFAULT_FIELD_DEG);
+  const [fieldDeg, setFieldDeg] = useState(boot.fov);
   const [skyMarkers, setSkyMarkers] = useState([]);
   const [highlightFlag, setHighlightFlag] = useState(null);
+  const [demo, setDemo] = useState(boot.demo);
+  const [tour, setTour] = useState(false);
+  const [demoPicture, setDemoPicture] = useState(null);
+  const panelRef = useRef(null);
+  const lastMode = useRef(mode === "methods" || mode === "about" ? "spot" : mode);
+
+  const spotBoot = useMemo(() => (boot.mode === "spot" ? boot.player : null), [boot]);
+  const objectBoot = useMemo(() => (boot.mode === "object" ? { ...boot.object, ...boot.player } : null), [boot]);
+
+  useEffect(() => {
+    if (boot.demo) rememberVisit();
+  }, [boot.demo]);
 
   // "See it in the Discovery log" after sending a flag (components/FlagPanel.jsx).
   useEffect(() => {
@@ -46,23 +102,87 @@ export default function App() {
     return () => window.removeEventListener("spherex:open-log", open);
   }, []);
 
+  // The address bar follows the page (lib/urlState.js), so any view can be shared as a link.
+  useEffect(() => {
+    if (mode !== "methods" && mode !== "about") lastMode.current = mode;
+    writeUrl({
+      mode: mode === "spot" && !target ? null : mode,
+      ...(mode === "spot" ? OBJECT_KEYS : mode === "object" ? SPOT_KEYS : { ...SPOT_KEYS, ...OBJECT_KEYS }),
+      ...(mode === "spot" || mode === "object" ? {} : { frame: null, view: null }),
+    });
+  }, [mode, target]);
+  useEffect(() => {
+    if (mode !== "spot" && mode !== "object") {
+      writeUrl({ band: null, group: null, fov: null });
+      return;
+    }
+    writeUrl({
+      band: band === "color" ? null : band,
+      group: group === "period" ? null : group,
+      fov: fieldDeg === DEFAULT_FIELD_DEG ? null : fieldDeg,
+    });
+  }, [mode, band, group, fieldDeg]);
+  useEffect(() => {
+    if (mode !== "spot") return;
+    writeUrl({
+      ra: target?.ra ?? null,
+      dec: target?.dec ?? null,
+      label: target && !target.featuredId ? target.label || null : null,
+      spot: target?.featuredId ?? null,
+    });
+  }, [mode, target]);
+  useEffect(() => {
+    writeUrl({ lang: lang === "en" ? null : lang });
+  }, [lang]);
+
   // "Look at it" in the Discovery log: open the flagged patch of sky, with the marked positions on the map.
   function openFlag(flag) {
-    const dates = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+    const dates = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "UTC",
+    });
     setBand(flag.band ?? "color");
     setTarget({
       ra: flag.center_ra,
       dec: flag.center_dec,
-      label: flag.known_name || flag.target_label || "Flagged spot",
+      label: flag.known_name || flag.target_label || t("app.flaggedSpot"),
       // Label the first and last marks only; the ones in between sit too close to read.
       markers: flag.detections.map((d, i, all) => ({
         ra: d.ra,
         dec: d.dec,
-        label: i === 0 || i === all.length - 1 ? `Marked ${dates.format(new Date(d.time))} UTC` : "",
+        label: i === 0 || i === all.length - 1 ? t("app.markedAt", { date: dates.format(new Date(d.time)) }) : "",
       })),
     });
     setMode("spot");
   }
+
+  // Picking a spot on the map. On a phone the pictures sit above the map, so bring them into view.
+  const pickOnMap = useCallback((next) => {
+    setTarget(next);
+    if (window.matchMedia?.("(max-width: 960px)").matches) {
+      requestAnimationFrame(() => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
+  }, []);
+
+  function changeMode(next) {
+    setMode(next);
+    if (next !== "object") setDemo(false);
+  }
+
+  function openPage(page) {
+    setMode(page);
+    setDemo(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // The demo ends when playback stops (the visitor paused, stepped or picked something else).
+  const onDemoPlaying = useCallback((playing) => {
+    if (!playing) setDemo((d) => (d === "playing" ? false : d));
+    else setDemo((d) => (d ? "playing" : d));
+  }, []);
 
   // Escape leaves the big map, the way any full-screen view should.
   useEffect(() => {
@@ -78,40 +198,101 @@ export default function App() {
     [mode, target, fieldDeg],
   );
 
-  const hint = useMemo(
-    () =>
-      mode === "spot"
-        ? "Click to pick a spot, drag to move around. The box is the patch the images show."
-        : mode === "object"
-          ? "The line is the object's path through SPHEREx's images."
-          : "Drag to move around the sky.",
-    [mode],
-  );
+  const hint = mode === "spot" ? t("map.hintSpot") : mode === "object" ? t("map.hintObject") : t("map.hintOther");
+  const page = mode === "methods" || mode === "about";
 
   return (
     <>
+      <a className="skip-link" href="#main">
+        {t("app.skip")}
+      </a>
       <Starfield />
       <div className="page">
         <header className="site-header reveal">
           <div className="brand">
-            <p className="eyebrow">NASA SPHEREx · near-infrared all-sky survey</p>
-            <h1>SPHEREx Star Gazing</h1>
-            <p className="tagline">
-              Flip through real space-telescope images of the same patch of sky and watch what moves.
-            </p>
+            <p className="eyebrow">{t("app.eyebrow")}</p>
+            <h1>
+              <button type="button" className="home-link" onClick={() => changeMode(lastMode.current)}>
+                SPHEREx Star Gazing
+              </button>
+            </h1>
+            <p className="tagline">{t("app.tagline")}</p>
           </div>
-          <ModeSwitch mode={mode} onChange={setMode} />
+          <div className="header-side">
+            <div className="header-tools">
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setTour(true)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7M12 17h.01" />
+                </svg>
+                {t("app.tour")}
+              </button>
+              <label className="lang-select">
+                <span className="visually-hidden">{t("app.language")}</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z" />
+                </svg>
+                <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label={t("app.language")}>
+                  {languages.map((l) => (
+                    <option key={l.code} value={l.code} lang={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <ModeSwitch mode={mode} onChange={changeMode} />
+          </div>
         </header>
 
-        <main className={`layout${expanded ? " is-map-expanded" : ""}`}>
+        {demo && mode === "object" && (
+          <div className="demo-banner reveal" role="status">
+            {demoPicture ? (
+              <button
+                type="button"
+                className="demo-preview"
+                onClick={() => panelRef.current?.querySelector(".frame-player:not([hidden]) .frame-view")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                aria-label={t("app.demoJump")}
+              >
+                <img src={demoPicture.url} alt="" />
+                {demoPicture.marker && (
+                  <svg viewBox="0 0 100 100" aria-hidden="true">
+                    <circle cx={demoPicture.marker.x * 100} cy={demoPicture.marker.y * 100} r="9" />
+                  </svg>
+                )}
+                <span className="demo-time">{demoPicture.time ? demoPicture.time.slice(11, 16) : ""} UTC</span>
+              </button>
+            ) : (
+              <span className="demo-dot" aria-hidden="true" />
+            )}
+            <p>{t("app.demo")}</p>
+            <div className="button-row">
+              <button type="button" className="btn btn-primary btn-small" onClick={() => setTour(true)}>
+                {t("app.demoTour")}
+              </button>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setDemo(false)}>
+                {t("app.demoStop")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {page && (
+          <main id="main" className="card info-card reveal">
+            <InfoPage page={mode} onBack={() => changeMode(lastMode.current)} />
+          </main>
+        )}
+
+        <main id={page ? undefined : "main"} className={`layout${expanded ? " is-map-expanded" : ""}`} hidden={page}>
           <section
             className={`card map-card reveal${expanded ? " is-expanded" : ""}`}
             style={{ "--delay": "80ms" }}
-            aria-label="Sky map"
+            aria-label={t("map.label")}
           >
             <SkyViewer
               target={mode === "spot" ? target : null}
-              onPick={mode === "spot" ? setTarget : undefined}
+              onPick={mode === "spot" ? pickOnMap : undefined}
               onReady={setAladin}
               overlay={mode === "object" ? skyOverlay : null}
               markers={mode === "spot" ? skyMarkers : []}
@@ -123,38 +304,35 @@ export default function App() {
             />
           </section>
 
-          <section className="card panel reveal" style={{ "--delay": "160ms" }}>
+          <section className="card panel reveal" style={{ "--delay": "160ms" }} ref={panelRef} data-tour="player">
             {mode === "log" && <DiscoveryLog highlightId={highlightFlag} onOpen={openFlag} />}
             <div className="controls" hidden={mode === "log"}>
               <label className="field field-wide">
-                <span className="field-label">Show in</span>
-                <select
-                  value={band}
-                  onChange={(e) => setBand(e.target.value === "color" ? "color" : Number(e.target.value))}
-                >
+                <span className="field-label">{t("controls.showIn")}</span>
+                <select value={band} onChange={(e) => setBand(e.target.value === "color" ? "color" : Number(e.target.value))}>
                   {BANDS.map((b) => (
-                    <option key={b.value} value={b.value}>
-                      {b.label}
+                    <option key={b} value={b}>
+                      {b === "color" ? t("controls.colour") : t("controls.band", { band: b, range: bandRangeLabel(b) })}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="field">
-                <span className="field-label">Images</span>
+                <span className="field-label">{t("controls.images")}</span>
                 <select value={group} onChange={(e) => setGroup(e.target.value)}>
                   {GROUPS.map((g) => (
-                    <option key={g.value} value={g.value}>
-                      {g.label}
+                    <option key={g} value={g}>
+                      {t(`controls.group.${g}`)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="field">
-                <span className="field-label">Field of view</span>
+                <span className="field-label">{t("controls.fov")}</span>
                 <select value={fieldDeg} onChange={(e) => setFieldDeg(Number(e.target.value))}>
                   {FIELD_SIZES.map((f) => (
                     <option key={f.value} value={f.value}>
-                      {f.label}
+                      {t(`controls.fov.${f.value}`)}
                     </option>
                   ))}
                 </select>
@@ -173,6 +351,8 @@ export default function App() {
                 size={fieldDeg}
                 onFootprints={mode === "spot" ? setFootprints : undefined}
                 onMarkers={setSkyMarkers}
+                active={mode === "spot"}
+                boot={spotBoot}
               />
             </div>
             <div hidden={mode !== "object"}>
@@ -183,22 +363,43 @@ export default function App() {
                 size={fieldDeg}
                 onSkyChange={setSkyOverlay}
                 onFootprints={mode === "object" ? setFootprints : undefined}
+                active={mode === "object"}
+                boot={objectBoot}
+                demo={Boolean(demo)}
+                onPlayingChange={onDemoPlaying}
+                onPicture={setDemoPicture}
               />
             </div>
           </section>
         </main>
 
         <footer className="site-footer">
-          <p>
-            Images: SPHEREx Quick Release data from NASA/IPAC Infrared Science Archive (IRSA). This publication
-            makes use of data products from the Spectro-Photometer for the History of the Universe, Epoch of
-            Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory and
-            the California Institute of Technology, and is funded by the National Aeronautics and Space
-            Administration.
-          </p>
-          <p>Built for the 2026 NASA Space Apps Challenge, "Planet X and SPHEREx".</p>
+          <nav className="footer-links" aria-label={t("footer.nav")}>
+            <button type="button" className="link-button" onClick={() => openPage("methods")}>
+              {t("footer.methods")}
+            </button>
+            <button type="button" className="link-button" onClick={() => openPage("about")}>
+              {t("footer.about")}
+            </button>
+            <a href={SOURCE_URL} target="_blank" rel="noreferrer">
+              {t("footer.source")}
+            </a>
+            <button type="button" className="link-button" onClick={() => setTour(true)}>
+              {t("app.tour")}
+            </button>
+          </nav>
+          <p>{t("footer.credit")}</p>
+          <p>{t("footer.challenge")}</p>
         </footer>
       </div>
+      {tour && (
+        <Tour
+          onClose={() => setTour(false)}
+          onNeedMode={(m) => {
+            if (mode !== "spot" && mode !== "object") changeMode(m);
+          }}
+        />
+      )}
     </>
   );
 }

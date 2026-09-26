@@ -12,6 +12,8 @@
 // view:    "picture" or "changes" (the player's starting view)
 // markers: points drawn on the sky map, [{ ra, dec, label }]
 // lightCurve: open "Brightness over time" straight away
+// kind, blurb and marker labels are English; Spanish is in i18n/es.js as spot.<id>.kind / .blurb /
+// .marker<n>.
 
 const featuredSpots = [
   {
@@ -47,7 +49,7 @@ const featuredSpots = [
       "in the middle). Brown dwarfs are 'failed stars', too small to shine by nuclear fusion, so they are cool and give " +
       "off most of their light in the infrared. SPHEREx measures them about 20 times brighter here in band 5 (4.1 µm) than " +
       "in band 1 (0.9 µm), the opposite of an ordinary star. Switch between band 1 and band 5 above: in band 1 the " +
-      "middle dot is faint; in band 5 it's one of the brightest things in the picture.",
+      "middle dot is faint; in band 5 it's one of the brightest things in the picture. Open \"Spectrum\" for the whole curve.",
   },
   {
     id: "mira",

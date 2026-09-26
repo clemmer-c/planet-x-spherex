@@ -1,25 +1,19 @@
+import { useI18n } from "../i18n/I18n.jsx";
+
 // Segmented control: "Spot on the sky", "Comet or asteroid" or the "Discovery log".
-const MODES = [
-  { value: "spot", label: "Spot on the sky" },
-  { value: "object", label: "Comet or asteroid" },
-  { value: "log", label: "Discovery log" },
-];
+// On the Methods and About pages none of the three is selected.
+const MODES = ["spot", "object", "log"];
 
 export default function ModeSwitch({ mode, onChange }) {
+  const { t } = useI18n();
   return (
-    <div className="mode-switch" role="tablist" aria-label="What to look at">
+    <div className="mode-switch" role="tablist" aria-label={t("mode.label")} data-tour="modes">
       {MODES.map((m) => (
-        <button
-          key={m.value}
-          type="button"
-          role="tab"
-          aria-selected={mode === m.value}
-          onClick={() => onChange(m.value)}
-        >
-          {m.label}
+        <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => onChange(m)}>
+          {t(`mode.${m}`)}
         </button>
       ))}
-      <span className="mode-switch-thumb" data-mode={mode} aria-hidden="true" />
+      <span className="mode-switch-thumb" data-mode={mode} hidden={!MODES.includes(mode)} aria-hidden="true" />
     </div>
   );
 }
