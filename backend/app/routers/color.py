@@ -6,6 +6,7 @@ GET /api/color/info    for one colour frame: each band's date and the wavelength
 """
 
 import asyncio
+import time
 from datetime import datetime
 from urllib.parse import urlencode
 
@@ -38,6 +39,11 @@ async def frames_all_bands(request: Request, ra: float, dec: float) -> list[dict
     return merge_releases(*found)
 
 
+# When IRSA fails a collection (seen 16 Nov 2026: spherex_qr3 answering "502 Proxy Error" while
+# spherex_dr1 worked), skip it for a while instead of making every visitor wait through retries.
+_COLLECTION_PAUSE_S = 600
+
+
 async def _search_collection(request: Request, ra: float, dec: float, collection: str) -> list[dict] | None:
     """One collection's images of the spot; None if IRSA couldn't answer for it."""
     params = build_sia_params(ra, dec, _SEARCH_RADIUS_DEG, collection, band=None, max_records=settings.sia_max_records)
@@ -46,11 +52,18 @@ async def _search_collection(request: Request, ra: float, dec: float, collection
     cached = cache.get(key, max_age_s=settings.sia_cache_s)
     if cached is not None:
         return parse_sia_csv(cached.decode("utf-8", "replace"))
+    paused = getattr(request.app.state, "paused_collections", None)
+    if paused is None:
+        paused = request.app.state.paused_collections = {}
+    if time.monotonic() < paused.get(collection, 0):
+        return None
     try:
         resp = await irsa_get(request, settings.sia_endpoint, params=params)
         resp.raise_for_status()
     except httpx.HTTPError:
+        paused[collection] = time.monotonic() + _COLLECTION_PAUSE_S
         return None
+    paused.pop(collection, None)
     cache.set(key, resp.content)
     return parse_sia_csv(resp.text)
 

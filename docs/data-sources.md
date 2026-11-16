@@ -163,3 +163,16 @@ report (Lisse et al. 2025, RNAAS 9, 242). Ceres saturates in most images at this
 Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory
 and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration."
 DOIs: QR2 10.26131/IRSA652, QR3 10.26131/IRSA662.
+
+## Sky map and name lookup (November 2026)
+
+CDS (Strasbourg) has been degraded since 9 November 2026 by a cybersecurity incident; its notice at
+https://cds.unistra.fr lists mirrors. The site now uses:
+
+- Aladin Lite from npm (`aladin-lite`, GPL-3, https://github.com/cds-astro/aladin-lite), served by
+  our own site instead of `aladin.cds.unistra.fr`.
+- Background tiles (HiPS) from IRSA: `https://irsa.ipac.caltech.edu/data/hips/CDS/DSS2/color/`,
+  `.../CDS/2MASS/Color/`, `.../CDS/AllWISE/RGB-W4-W2-W1/` (all send `Access-Control-Allow-Origin: *`).
+  Other mirrors CDS lists: ESA `skies.esac.esa.int`, MAST on AWS, CSIRO CASDA, China-VO.
+- Names: Sesame at `https://vizier.cfa.harvard.edu/viz-bin/nph-sesame/-oI/A?NAME`, then IDIA, then
+  CDS (`frontend/src/lib/resolveName.js`).

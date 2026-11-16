@@ -174,6 +174,14 @@ stays the default); everything in one update.
       102 colours?", tooltips on every control, five-step tour, accessible names on the viewer and
       timeline, translated flag hint; axe-core: no violations in English or Spanish.
 
+- [x] **Sky map fix (16 Nov 2026):** CDS (Strasbourg) has been offline since 9 Nov after a
+      cybersecurity incident, so the map's script, its background tiles and name lookups all failed
+      and the map was blank. Aladin Lite now comes from npm (`aladin-lite@3.8.2`, loaded on demand
+      as its own file), backgrounds from NASA/IPAC IRSA's copies of DSS2, 2MASS and AllWISE, and
+      names from Sesame mirrors (CfA Harvard, IDIA). The Mellinger "Whole sky" background has no
+      mirror and is hidden until CDS is back (see `SkyViewer.jsx`). IRSA collections that fail are
+      skipped for 10 minutes (QR3 was answering 502 that day).
+
 ## Stretch
 
 - [ ] All-sky coverage map as a landing view

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { skyBox } from "../lib/tracking.js";
+import { loadAladin } from "../lib/aladin.js";
 import { useI18n } from "../i18n/I18n.jsx";
 
-// Pan/zoom sky map using Aladin Lite v3 (loaded in index.html as window.A).
+// Pan/zoom sky map using Aladin Lite v3 (loaded on demand by lib/aladin.js, then window.A).
 //
 // SPHEREx has no all-sky tile set (HiPS) of its own yet, so the background is another survey;
 // SPHEREx's own images show up in the FramePlayer. The default is DSS colored, the same
@@ -17,41 +18,39 @@ import { useI18n } from "../i18n/I18n.jsx";
 // selection { ra, dec, sizeDeg } the patch of sky the images below show, drawn as a box
 // markers   [{ ra, dec, label }] labelled points (a featured star's positions, a flag's marks)
 //
-// Aladin Lite API reference: https://aladin.cds.unistra.fr/AladinLite/doc/API/
+// Aladin Lite API reference: https://aladin.cds.unistra.fr/AladinLite/doc/API/ (source and docs
+// also at https://github.com/cds-astro/aladin-lite while CDS's site is degraded)
 
 //
-// Each survey is loaded from a fixed CDS address (`url`) rather than by its ID. Given only an ID,
-// Aladin picks a mirror itself, and it tried IRSA's copy of DSS2 first, which the browser blocks
-// (IRSA sends no CORS header), logging an error on every page load before falling back. These CDS
-// addresses all send "Access-Control-Allow-Origin: *" (checked September 2026).
+// Each survey is loaded from a fixed address (`url`) rather than by its ID, so Aladin doesn't
+// pick a mirror on its own. Until November 2026 these were CDS's own tile servers
+// (alasky.cds.unistra.fr). Since 9 November 2026 CDS has had a cybersecurity incident and those
+// servers are offline (https://cds.unistra.fr lists mirrors), so the tiles now come from NASA/IPAC
+// IRSA's copies of the same surveys, which send "Access-Control-Allow-Origin: *" (checked
+// 16 November 2026). The Mellinger all-sky panorama ("Whole sky") has no mirror, so it's left out
+// until CDS is back: put { id: "P/Mellinger/color", url: "https://alasky.cds.unistra.fr/MellingerRGB/",
+// key: "mellinger", label: "Whole sky", credit: "Mellinger all-sky panorama" } back at the end then.
 export const SURVEYS = [
   {
     id: "P/DSS2/color",
-    url: "https://alasky.cds.unistra.fr/DSS/DSSColor/",
+    url: "https://irsa.ipac.caltech.edu/data/hips/CDS/DSS2/color/",
     key: "dss",
     label: "DSS colored",
     credit: "DSS2 colour (visible light)",
   },
   {
     id: "P/2MASS/color",
-    url: "https://alasky.cds.unistra.fr/2MASS/Color/",
+    url: "https://irsa.ipac.caltech.edu/data/hips/CDS/2MASS/Color/",
     key: "2mass",
     label: "2MASS infrared",
     credit: "2MASS (near-infrared, like SPHEREx)",
   },
   {
     id: "P/allWISE/color",
-    url: "https://alasky.cds.unistra.fr/AllWISE/RGB-W4-W2-W1/",
+    url: "https://irsa.ipac.caltech.edu/data/hips/CDS/AllWISE/RGB-W4-W2-W1/",
     key: "wise",
     label: "WISE infrared",
     credit: "AllWISE (mid-infrared)",
-  },
-  {
-    id: "P/Mellinger/color",
-    url: "https://alasky.cds.unistra.fr/MellingerRGB/",
-    key: "mellinger",
-    label: "Whole sky",
-    credit: "Mellinger all-sky panorama",
   },
 ];
 
@@ -92,55 +91,55 @@ export default function SkyViewer({
 
   useEffect(() => {
     let cancelled = false;
-    const A = window.A;
-    if (!A) {
-      console.error("Aladin Lite did not load (check the script tag in index.html)");
-      return undefined;
-    }
-    A.init.then(() => {
-      if (cancelled || aladinRef.current) return;
-      const aladin = A.aladin(containerRef.current, {
-        survey: SURVEYS[0].url,
-        fov: DEFAULT_FOV_DEG,
-        // M42 by coordinates, not by name: a name is looked up asynchronously and, arriving late,
-        // would pull the map away from a comet opened from a shared link.
-        target: target ? `${target.ra} ${target.dec}` : "83.82208 -5.39111",
-        showCooGrid: false,
-      });
-      aladin.on("click", (e) => {
-        if (draggedRef.current) return; // that click was the end of a pan
-        if (e && Number.isFinite(e.ra) && Number.isFinite(e.dec)) onPickRef.current?.({ ra: e.ra, dec: e.dec });
-      });
-      // Coverage first so the object track draws on top of it.
-      coverageLayerRef.current = A.graphicOverlay({ name: "SPHEREx images", color: "#F2D857", lineWidth: 1.5 });
-      aladin.addOverlay(coverageLayerRef.current);
-      trackLayerRef.current = A.graphicOverlay({ name: "Object track", color: "#A1CD3F", lineWidth: 2 });
-      aladin.addOverlay(trackLayerRef.current);
-      selectionLayerRef.current = A.graphicOverlay({ name: "Selected area", color: "#CCE58F", lineWidth: 2 });
-      aladin.addOverlay(selectionLayerRef.current);
-      try {
-        markerLayerRef.current = A.catalog({
-          name: "Markers",
-          color: "#FF9E2C",
-          sourceSize: 14,
-          shape: "circle",
-          displayLabel: true,
-          labelColumn: "label",
-          labelColor: "#FFE2B8",
-          labelFont: "13px Inter, sans-serif",
+    loadAladin()
+      .catch((err) => {
+        console.error("The sky map couldn't load (Aladin Lite):", err);
+        return null;
+      })
+      .then((A) => {
+        if (!A || cancelled || aladinRef.current) return;
+        const aladin = A.aladin(containerRef.current, {
+          survey: SURVEYS[0].url,
+          fov: DEFAULT_FOV_DEG,
+          // M42 by coordinates, not by name: a name is looked up asynchronously and, arriving late,
+          // would pull the map away from a comet opened from a shared link.
+          target: target ? `${target.ra} ${target.dec}` : "83.82208 -5.39111",
+          showCooGrid: false,
         });
-        aladin.addCatalog(markerLayerRef.current);
-      } catch (err) {
-        console.warn("Aladin marker layer unavailable", err);
-      }
-      aladinRef.current = aladin;
-      // Aladin works out its size from the container, which React may not have laid out yet.
-      requestAnimationFrame(() => {
-        if (!cancelled) aladin.setFoV(DEFAULT_FOV_DEG);
+        aladin.on("click", (e) => {
+          if (draggedRef.current) return; // that click was the end of a pan
+          if (e && Number.isFinite(e.ra) && Number.isFinite(e.dec)) onPickRef.current?.({ ra: e.ra, dec: e.dec });
+        });
+        // Coverage first so the object track draws on top of it.
+        coverageLayerRef.current = A.graphicOverlay({ name: "SPHEREx images", color: "#F2D857", lineWidth: 1.5 });
+        aladin.addOverlay(coverageLayerRef.current);
+        trackLayerRef.current = A.graphicOverlay({ name: "Object track", color: "#A1CD3F", lineWidth: 2 });
+        aladin.addOverlay(trackLayerRef.current);
+        selectionLayerRef.current = A.graphicOverlay({ name: "Selected area", color: "#CCE58F", lineWidth: 2 });
+        aladin.addOverlay(selectionLayerRef.current);
+        try {
+          markerLayerRef.current = A.catalog({
+            name: "Markers",
+            color: "#FF9E2C",
+            sourceSize: 14,
+            shape: "circle",
+            displayLabel: true,
+            labelColumn: "label",
+            labelColor: "#FFE2B8",
+            labelFont: "13px Inter, sans-serif",
+          });
+          aladin.addCatalog(markerLayerRef.current);
+        } catch (err) {
+          console.warn("Aladin marker layer unavailable", err);
+        }
+        aladinRef.current = aladin;
+        // Aladin works out its size from the container, which React may not have laid out yet.
+        requestAnimationFrame(() => {
+          if (!cancelled) aladin.setFoV(DEFAULT_FOV_DEG);
+        });
+        setReady(true);
+        onReady?.(aladin);
       });
-      setReady(true);
-      onReady?.(aladin);
-    });
     return () => {
       cancelled = true;
     };

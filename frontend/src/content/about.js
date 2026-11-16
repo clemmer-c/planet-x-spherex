@@ -36,7 +36,7 @@ const en = {
           text: "This publication makes use of data products from the Spectro-Photometer for the History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration. Data from the NASA/IPAC Infrared Science Archive (IRSA).",
         },
         {
-          text: "Known solar-system objects: SkyBoT, IMCCE, Paris Observatory. Sky map: Aladin Lite, CDS, Strasbourg Astronomical Observatory, with DSS2, 2MASS, AllWISE and Mellinger surveys. Star positions: SIMBAD, CDS.",
+          text: "Known solar-system objects: SkyBoT, IMCCE, Paris Observatory. Sky map: Aladin Lite (open source, GPL-3, https://github.com/cds-astro/aladin-lite), CDS, Strasbourg Astronomical Observatory, with DSS2, 2MASS and AllWISE surveys served by NASA/IPAC IRSA. Name lookup: Sesame (CDS) via its CfA Harvard and IDIA mirrors. Star positions: SIMBAD, CDS.",
         },
         {
           text: "This is not a NASA website, and NASA does not endorse it. It was made by participants in the NASA Space Apps Challenge.",
@@ -81,7 +81,7 @@ const es = {
           text: "Esta publicación usa productos de datos del Spectro-Photometer for the History of the Universe, Epoch of Reionization and Ices Explorer (SPHEREx), un proyecto conjunto del Jet Propulsion Laboratory y el California Institute of Technology, financiado por la National Aeronautics and Space Administration. Datos del Archivo Científico Infrarrojo NASA/IPAC (IRSA).",
         },
         {
-          text: "Objetos conocidos del sistema solar: SkyBoT, IMCCE, Observatorio de París. Mapa del cielo: Aladin Lite, CDS, Observatorio Astronómico de Estrasburgo, con los mapas DSS2, 2MASS, AllWISE y Mellinger. Posiciones de estrellas: SIMBAD, CDS.",
+          text: "Objetos conocidos del sistema solar: SkyBoT, IMCCE, Observatorio de París. Mapa del cielo: Aladin Lite (código abierto, GPL-3, https://github.com/cds-astro/aladin-lite), CDS, Observatorio Astronómico de Estrasburgo, con los mapas DSS2, 2MASS y AllWISE servidos por NASA/IPAC IRSA. Búsqueda de nombres: Sesame (CDS) a través de sus espejos de CfA Harvard e IDIA. Posiciones de estrellas: SIMBAD, CDS.",
         },
         {
           text: "Esta no es una web de la NASA, y la NASA no la respalda. La hicieron participantes del NASA Space Apps Challenge.",

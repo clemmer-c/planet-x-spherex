@@ -25,7 +25,7 @@ const en = {
         },
         {
           term: "Sky map",
-          text: "Aladin Lite v3 (CDS, Strasbourg) with DSS2 colour, 2MASS, AllWISE and Mellinger backgrounds. The featured stars' positions come from SIMBAD, moved to 2026.0 with their proper motions.",
+          text: "Aladin Lite v3 (CDS, Strasbourg; open source, GPL-3), served by this site, with DSS2 colour, 2MASS and AllWISE backgrounds. Since CDS's servers went offline after a cybersecurity incident in November 2026, the backgrounds come from NASA/IPAC IRSA's copies and object names are looked up with Sesame on CDS's listed mirrors (CfA Harvard first). The featured stars' positions come from SIMBAD, moved to 2026.0 with their proper motions.",
         },
       ],
     },
@@ -131,7 +131,7 @@ const es = {
         },
         {
           term: "Mapa del cielo",
-          text: "Aladin Lite v3 (CDS, Estrasburgo) con fondos de DSS2 en color, 2MASS, AllWISE y Mellinger. Las posiciones de las estrellas destacadas vienen de SIMBAD, llevadas a 2026,0 con sus movimientos propios.",
+          text: "Aladin Lite v3 (CDS, Estrasburgo; código abierto, GPL-3), servido por esta web, con fondos de DSS2 en color, 2MASS y AllWISE. Desde que los servidores del CDS quedaron fuera de servicio tras un incidente de ciberseguridad en noviembre de 2026, los fondos vienen de las copias de NASA/IPAC IRSA y los nombres se buscan con Sesame en los espejos que indica el CDS (primero CfA Harvard). Las posiciones de las estrellas destacadas vienen de SIMBAD, llevadas a 2026,0 con sus movimientos propios.",
         },
       ],
     },

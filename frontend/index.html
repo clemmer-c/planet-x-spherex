@@ -17,10 +17,9 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="The interstellar comet 3I/ATLAS in a SPHEREx image, circled, next to the site's name" />
     <meta name="twitter:card" content="summary_large_image" />
-    <!-- Aladin Lite v3 sky viewer, loaded from CDS (Strasbourg) as their docs recommend. Exposes window.A.
-         Deferred so the page can draw first; it still runs before the app (scripts keep their order). -->
-    <link rel="preconnect" href="https://aladin.cds.unistra.fr" crossorigin />
-    <script defer src="https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.js" charset="utf-8"></script>
+    <!-- The sky map (Aladin Lite) is bundled with the site and loaded on demand: src/lib/aladin.js.
+         Its sky tiles come from CDS's tile servers. -->
+    <link rel="preconnect" href="https://alasky.cds.unistra.fr" crossorigin />
   </head>
   <body>
     <div id="root"></div>
