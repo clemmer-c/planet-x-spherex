@@ -18,3 +18,9 @@ test("builds, rounding coordinates and dropping empty keys", () => {
   assert.equal(p.get("lang"), "es");
   assert.equal(buildSearch("?a=1", { a: null }), "");
 });
+
+test("wavelength channel, colour map and alignment", () => {
+  assert.deepEqual(parseState("?band=wl&ch=40&cmap=inferno&align=0"), { band: "wl", ch: 40, cmap: "inferno", align: "0" });
+  assert.deepEqual(parseState("?ch=103&cmap=jet&align=maybe&ch=0"), {});
+  assert.equal(parseState("?ch=2.5").ch, undefined);
+});

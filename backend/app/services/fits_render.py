@@ -237,8 +237,12 @@ def reproject_north_up(
     dec: float,
     size_deg: float,
     pixel_scale_arcsec: float = SPHEREX_PIXEL_SCALE_ARCSEC,
+    shift: tuple[float, float] | None = None,
 ) -> np.ndarray:
     """Resample an image onto a grid centered on (ra, dec) with north up and east left.
+
+    shift=(dx, dy), in output pixels, samples at grid + shift instead: the sub-pixel correction
+    measured by services/align.py, applied in the same single resampling.
 
     SPHEREx images come in the detector's own orientation, which changes from one sky pass
     to the next (about 193 degrees between the spring and autumn passes at our test spot).
@@ -261,7 +265,10 @@ def reproject_north_up(
         warnings.simplefilter("ignore", FITSFixedWarning)
         source = WCS(header).celestial
 
-    ys, xs = np.mgrid[0:n, 0:n]
+    ys, xs = np.mgrid[0:n, 0:n].astype(float)
+    if shift is not None:
+        xs += shift[0]
+        ys += shift[1]
     world_ra, world_dec = target.pixel_to_world_values(xs, ys)
     src_x, src_y = source.world_to_pixel_values(world_ra, world_dec)
     return _bilinear(np.asarray(data, dtype=float), np.asarray(src_x), np.asarray(src_y))

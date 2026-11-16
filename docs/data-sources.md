@@ -15,14 +15,25 @@ Full research notes are in the project doc "SPHEREx data access research and arc
 
 | Service | URL | Used for |
 |---|---|---|
-| SIA v2 | `https://irsa.ipac.caltech.edu/SIA?COLLECTION=spherex_qr2&POS=CIRCLE ra dec r` | find images covering a spot |
+| SIA v2 | `https://irsa.ipac.caltech.edu/SIA?COLLECTION=spherex_dr1&POS=CIRCLE ra dec r` (and `spherex_qr3`) | find images covering a spot |
 | Cutouts | `{image access_url}?center=ra,dec&size=deg` | small FITS around a spot |
 | MOST | `https://irsa.ipac.caltech.edu/cgi-bin/MOST/nph-most?catalog=spherex&input_type=name_input&obj_name=...` | images of a comet/asteroid (milestone 2) |
 | TAP | `https://irsa.ipac.caltech.edu/TAP` | newest week (SIA lags ~1 day), complex queries |
 | AWS S3 | `s3://nasa-irsa-spherex` (us-east-1, no credentials) | bulk / server-side work |
 
-Collections: `spherex_qr2` (wide survey), `spherex_qr2_deep` (deep fields), `spherex_qr2_cal` (calibration).
-QR3 started September 2026; check whether it has its own collection name before switching.
+Collections (IRSA's SPHEREx Archive User Guide, "SPHEREx Data Access", 12 Nov 2026): `spherex_dr1`
+(Data Release 1, wide survey), `spherex_dr1_deep`, `spherex_dr1_cube` (all-sky cube), `spherex_qr3`
+(Quick Release 3, wide), `spherex_qr3_deep`. "DR1 and QR3 together supersede QR2": QR2 is no longer
+searchable, though its files stay downloadable until February 2027. The site searches `spherex_dr1`
+and `spherex_qr3` (setting `SIA_COLLECTIONS`) and merges them, keeping one copy of each exposure
+(the newest processing; `services/sia.merge_releases`). Image paths: `ibe/data/spherex/{dr1,qr3}/level2/...`.
+
+**November 2026:** before this change the site still searched `spherex_qr2`, which IRSA had retired,
+so every "Spot on the sky" search came back empty while comet searches (MOST, already on DR1) worked.
+
+MOST rows include the four image corners (`ra1..dec4`); since November 2026 these are passed on as
+each frame's `footprint`, in the same order as SIA's `s_region` (checked: the wavelength estimated
+from them matched the images' own wavelength tables to within 1.5% for 3I/ATLAS in bands 1, 3, 4).
 
 ## Things to watch
 

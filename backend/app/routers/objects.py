@@ -5,7 +5,7 @@ what the frontend sends after someone picks from a list of matches).
 """
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.config import settings
@@ -52,6 +52,7 @@ async def _fetch_most(request: Request, url: str) -> str:
 )
 async def object_frames(
     request: Request,
+    response: Response,
     name: str | None = Query(None, max_length=100, description='Object name or designation, e.g. "Pluto", "3I"'),
     naif_id: int | None = Query(None, description="JPL NAIF ID, e.g. 999 for Pluto"),
     band: int | None = Query(None, ge=1, le=6, description="SPHEREx band / detector 1-6"),
@@ -81,6 +82,7 @@ async def object_frames(
         raise HTTPException(400, str(exc)) from exc
 
     grouped = group_frames(frames, None, None, mode=group)
+    response.headers["Cache-Control"] = "public, max-age=3600"
     return ObjectTrack(
         object=ObjectInfo(name=obj.get("name"), query=query, naif_id=naif_id),
         band=band,

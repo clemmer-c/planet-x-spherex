@@ -11,7 +11,13 @@ def _list(name: str, default: str) -> list[str]:
 @dataclass(frozen=True)
 class Settings:
     irsa_base: str = os.getenv("IRSA_BASE", "https://irsa.ipac.caltech.edu")
-    sia_collection: str = os.getenv("SIA_COLLECTION", "spherex_qr2")
+    # SIA collections searched for a spot's images, merged (an exposure in more than one keeps its
+    # latest processing). IRSA retired the QR2 search in November 2026: Data Release 1 (DR1) holds
+    # the reprocessed first year and Quick Release 3 (QR3) the weekly data since (IRSA's SPHEREx
+    # Archive User Guide, "SPHEREx Data Access", 12 Nov 2026). SIA_COLLECTION (one name) still works.
+    sia_collections: list[str] = field(
+        default_factory=lambda: _list("SIA_COLLECTIONS", os.getenv("SIA_COLLECTION", "spherex_dr1,spherex_qr3"))
+    )
     sia_max_records: int = int(os.getenv("SIA_MAX_RECORDS", "2000"))
     # A colour image needs the image list for all six bands; reuse it for a day (new data is weekly).
     sia_cache_s: float = float(os.getenv("SIA_CACHE_S", "86400"))

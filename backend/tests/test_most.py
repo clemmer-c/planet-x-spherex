@@ -50,6 +50,11 @@ class ParseResponseTest(unittest.TestCase):
         self.assertTrue(first["access_url"].startswith("https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/"))
         times = [f["mjd_start"] for f in frames]
         self.assertEqual(times, sorted(times))
+        # Image corners, in the same order as SIA's s_region. Checked against the live site on
+        # 2026-11-16: the wavelength worked out from them matched each image's own wavelength
+        # table to within 1.5% for four 3I/ATLAS frames in bands 1, 3 and 4.
+        self.assertEqual(len(first["footprint"]), 4)
+        self.assertTrue(all(len(c) == 2 for c in first["footprint"]))
 
     def test_band_filter(self):
         _, frames = parse_most_response((FIX / "most_3i_atlas.txt").read_text(), band=3)

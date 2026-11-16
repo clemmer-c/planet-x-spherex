@@ -9,6 +9,7 @@ import { rendererFor } from "../lib/renderers.js";
 import featuredSpots from "../data/featuredSpots.js";
 import { fetchFrames } from "../api/client.js";
 import { SPECTRUM_SIZE_DEG, planSpotSpectrum } from "../lib/spectrum.js";
+import { channelInfo } from "../lib/channels.js";
 import { useI18n } from "../i18n/I18n.jsx";
 
 // "Spot on the sky" mode: every SPHEREx image of one fixed position, in time order.
@@ -16,9 +17,11 @@ import { useI18n } from "../i18n/I18n.jsx";
 // target: { ra, dec, label, featuredId? }. A featured spot (data/featuredSpots.js) also picks the
 // band, the starting view, whether the brightness chart opens, and markers for the sky map.
 // boot: { frame, view } from a shared link, used for the target the page opened on.
-export default function SpotExplorer({ target, onTarget, aladin, band, setBand, group, size, onFootprints, onMarkers, active, boot }) {
+// channel: the wavelength channel (1-102) when band is "wl" (the 102-channel picker).
+export default function SpotExplorer({ target, onTarget, aladin, band, setBand, channel, group, size, onFootprints, onMarkers, active, boot }) {
   const { t, pick, rich } = useI18n();
-  const { frames, totalFrames, loading, error } = useFrames(target, band, group);
+  const { frames, totalFrames, loading, error } = useFrames(target, band, group, channel);
+  const wanted = useMemo(() => (band === "wl" && channel ? channelInfo(channel) : null), [band, channel]);
   const centerFor = useCallback(() => ({ ra: target.ra, dec: target.dec, size }), [target, size]);
   const renderer = useMemo(() => rendererFor(band), [band]);
   const preset = featuredSpots.find((f) => f.id === target?.featuredId) ?? null;
@@ -100,6 +103,7 @@ export default function SpotExplorer({ target, onTarget, aladin, band, setBand, 
           <p className="muted">
             {formatRaDec(target)}
             {!loading && !error && frames.length > 0 && ` · ${t("spot.showing", { n: frames.length, total: totalFrames })}`}
+            {wanted && !loading && ` · ${t("wl.showingNote", { um: wanted.um.toFixed(2), band: wanted.band })}`}
           </p>
         </div>
       )}
@@ -125,6 +129,8 @@ export default function SpotExplorer({ target, onTarget, aladin, band, setBand, 
           frames={frames}
           centerFor={centerFor}
           renderer={renderer}
+          alignable
+          wanted={wanted}
           initialView={fromLink?.view ?? preset?.view ?? "picture"}
           initialFrameKey={fromLink?.frame ?? null}
           lightCurveOpen={Boolean(preset?.lightCurve)}

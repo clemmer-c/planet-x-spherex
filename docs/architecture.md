@@ -8,16 +8,22 @@ SkyViewer (Aladin Lite, DSS colored background; image outlines and the selected 
    │ click / search gives RA, Dec  (a drag pans instead)
    ▼
 useFrames ── GET /api/frames ────────► routers/frames.py
-                                        services/sia.py builds query ───────► SIA v2 (COLLECTION=spherex_qr2)
+                                        services/sia.py builds query ───────► SIA v2 (spherex_dr1 + spherex_qr3, merged)
                                         parses CSV, sorts by time ◄──────────  table of image URLs
 FramePlayer ◄── frame list
-   │ one <img> per frame
+   │ lib/frameCache.js downloads and decodes the whole sequence ahead (nearest frames first);
+   │ SkyCanvas draws the frame on a <canvas> with zoom/pan; public/sw.js keeps pictures on the device
    ▼
    GET /api/cutout.png ───────────────► routers/cutouts.py
    (one band, grey)                     loader.py (only SPHEREx URLs) ───────► image.fits?center=..&size=..
                                         services/cache.py (disk)       ◄──────  small FITS cutout
+                                        (simultaneous requests share one download)
                                         services/fits_render.py
                                         (subtract ZODI, north up, stretch, PNG)
+                                        services/align.py: with align_to, line the frame up
+                                        with the sequence's first frame on the stars
+                                        services/pngcache.py: finished PNGs in memory, ETags,
+                                        identical requests share one render
    ◄── PNG ─────────────────────────────
 
    GET /api/color.png ────────────────► routers/color.py

@@ -9,6 +9,7 @@
 // we step through the frames in real time, so a video takes as long to make as it is to watch;
 // Chrome and Firefox give WebM, Safari MP4.
 
+import { applyColormap } from "./colormaps.js";
 
 export const MAX_EXPORT_FRAMES = 80;
 const CAPTION_H = 58;
@@ -130,10 +131,26 @@ export function drawFrame(ctx, frame, { w, h, H }, { text, bar, smooth, index, c
   ctx.fillText(text.credit, 12, h + 46);
 }
 
+// A grey picture redrawn in a colour map (lib/colormaps.js), so the download matches the screen.
+function recolor(img, map) {
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const data = ctx.getImageData(0, 0, c.width, c.height);
+  applyColormap(data.data, map);
+  ctx.putImageData(data, 0, 0);
+  c.naturalWidth = c.width;
+  c.naturalHeight = c.height;
+  return c;
+}
+
 async function loadAll(frames, signal, onProgress) {
   const out = [];
   for (let k = 0; k < frames.length; k += 1) {
-    const img = await loadImage(frames[k].url, signal);
+    let img = await loadImage(frames[k].url, signal);
+    if (img && frames[k].colormap && frames[k].colormap !== "grey") img = recolor(img, frames[k].colormap);
     if (img) out.push({ ...frames[k], img });
     onProgress?.({ phase: "load", done: k + 1, total: frames.length });
   }

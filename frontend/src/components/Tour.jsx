@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/I18n.jsx";
 
-// A three-step guided tour: what to look at, the flipbook, and the tools under it.
+// A five-step guided tour: what to look at, which infrared colour, the flipbook, the comparison
+// tools, and the measuring and sharing tools under it.
 // Each step points at a part of the page (found by selector; the first one that's on screen wins),
 // dims the rest, and explains it in two or three sentences. Esc or "Done" closes it; ← → move
 // between steps while it's open (the player's own shortcuts are paused, see data-modal-open).
 const STEPS = [
   { id: "choose", targets: ['[data-tour="modes"]'], mode: null },
+  { id: "colours", targets: ['[data-tour="controls"]'], mode: "spot" },
   { id: "flipbook", targets: [".frame-player .frame-view", '[data-tour="player"]'], mode: "spot" },
+  { id: "compare", targets: [".frame-player .view-switch-row", '[data-tour="player"]'], mode: "spot" },
   { id: "tools", targets: [".frame-player .share-bar", ".frame-player .lightcurve", '[data-tour="player"]'], mode: "spot" },
 ];
 

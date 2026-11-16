@@ -16,7 +16,7 @@ import math
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from app.config import settings
-from app.loader import load_cutout
+from app.loader import load_aligned, load_cutout
 from app.models import ChangeReport, Reference
 from app.routers.known import fetch_known
 from app.routers.color import frames_all_bands
@@ -33,6 +33,7 @@ from app.services.difference import (
 )
 from app.services.grouping import group_frames
 from app.services.fits_render import SPHEREX_PIXEL_SCALE_ARCSEC, to_png
+from app.services.pngcache import picture, png_response
 from app.services.known import MATCHABLE_VMAG, unproject
 
 router = APIRouter(prefix="/api", tags=["changes"])
@@ -54,7 +55,8 @@ def _size(size: float | None) -> float:
 
 
 def _reference_key(urls: list[str], ra: float, dec: float, size: float) -> str:
-    blob = json.dumps({"u": sorted(set(urls)), "ra": round(ra, 6), "dec": round(dec, 6), "s": size})
+    # "v": "a1" = frames lined up with each other to a fraction of a pixel before stacking.
+    blob = json.dumps({"u": sorted(set(urls)), "ra": round(ra, 6), "dec": round(dec, 6), "s": size, "v": "a1"})
     return hashlib.sha256(blob.encode()).hexdigest()[:24]
 
 
@@ -99,7 +101,7 @@ async def reference(
     if meta is not None and cache.get(f"reference|{ref_id}") is not None:
         return Reference(**{k: v for k, v in json.loads(meta).items() if k in Reference.model_fields})
 
-    async def one(frame):
+    async def plain(frame):
         try:
             data = await load_cutout(request, frame["access_url"], ra, dec, size, subtract_zodi=True, north_up=True)
             return data, frame
@@ -108,7 +110,25 @@ async def reference(
                 return None
             raise
 
-    loaded = [x for x in await asyncio.gather(*(one(f) for f in chosen)) if x is not None]
+    # Line every frame up with the first one that loads, to a fraction of a pixel, so the stars
+    # in the stack (and later the difference images) don't leave dark/bright pairs.
+    first = None
+    rest = list(chosen)
+    while rest and first is None:
+        first = await plain(rest.pop(0))
+
+    async def one(frame):
+        try:
+            data, _ = await load_aligned(request, frame["access_url"], ra, dec, size, first[0], first[1]["access_url"])
+            return data, frame
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                return None
+            raise
+
+    loaded = []
+    if first is not None:
+        loaded = [first] + [x for x in await asyncio.gather(*(one(f) for f in rest)) if x is not None]
     if len(loaded) < MIN_FRAMES:
         raise HTTPException(404, "Too few SPHEREx images cover this spot to work out the usual sky")
     try:
@@ -144,22 +164,29 @@ async def diff_png(
     size: float | None = Query(None, gt=0),
 ):
     size = _size(size)
-    reference_img, kind = await _reference_for(request, ref, mjd)
-    frame = await load_cutout(request, url, ra, dec, size, subtract_zodi=True, north_up=True)
 
-    def render():
-        diff, noise, _ = difference(frame, reference_img)
-        return to_png(diff_to_rgb(diff, noise))
+    async def build():
+        reference_img, kind = await _reference_for(request, ref, mjd)
+        frame = await _aligned_frame(request, url, ra, dec, size, reference_img, ref)
 
-    try:
-        png = await asyncio.to_thread(render)
-    except ValueError as exc:
-        raise HTTPException(502, f"Could not make the difference image: {exc}") from exc
-    return Response(
-        png,
-        media_type="image/png",
-        headers={"Cache-Control": "public, max-age=86400", "X-Reference-Kind": kind},
-    )
+        def render():
+            diff, noise, _ = difference(frame, reference_img)
+            return to_png(diff_to_rgb(diff, noise))
+
+        try:
+            png = await asyncio.to_thread(render)
+        except ValueError as exc:
+            raise HTTPException(502, f"Could not make the difference image: {exc}") from exc
+        return png, {"X-Reference-Kind": kind}
+
+    # The reference behind ref_id lives in the server's cache, so keep this one for a day only.
+    return png_response(request, await picture(request, build), "public, max-age=86400")
+
+
+async def _aligned_frame(request: Request, url, ra, dec, size, reference_img, ref):
+    """The frame, lined up with the usual sky to a fraction of a pixel (services/align.py)."""
+    data, _ = await load_aligned(request, url, ra, dec, size, reference_img, f"ref|{ref}")
+    return data
 
 
 @router.get("/changes", response_model=ChangeReport)
@@ -174,7 +201,7 @@ async def changes(
 ):
     size = _size(size)
     reference_img, kind = await _reference_for(request, ref, mjd)
-    frame = await load_cutout(request, url, ra, dec, size, subtract_zodi=True, north_up=True)
+    frame = await _aligned_frame(request, url, ra, dec, size, reference_img, ref)
     # Known objects at mid-exposure (SPHEREx exposures last about two minutes).
     known_task = asyncio.create_task(fetch_known(request, ra, dec, size, mjd + EXPOSURE_MID_DAYS))
 

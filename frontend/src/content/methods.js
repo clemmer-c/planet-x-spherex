@@ -13,7 +13,7 @@ const en = {
       items: [
         {
           term: "SPHEREx images",
-          text: "Level-2 spectral images from SPHEREx's Quick Release (collection spherex_qr2), from the NASA/IPAC Infrared Science Archive (IRSA). We find them with IRSA's Simple Image Access (SIA v2) service and download small cutouts with its cutout service, keeping the IMAGE, FLAGS, VARIANCE and ZODI extensions and the per-pixel wavelength table (WCS-WAVE). New data appears weekly.",
+          text: "Level-2 spectral images from SPHEREx's Data Release 1 and Quick Release 3 (collections spherex_dr1 and spherex_qr3; IRSA retired the Quick Release 2 search in November 2026), from the NASA/IPAC Infrared Science Archive (IRSA). An exposure found in both keeps its newest processing. We find them with IRSA's Simple Image Access (SIA v2) service and download small cutouts with its cutout service, keeping the IMAGE, FLAGS, VARIANCE and ZODI extensions and the per-pixel wavelength table (WCS-WAVE). New data appears weekly.",
         },
         {
           term: "Moving objects",
@@ -42,6 +42,22 @@ const en = {
           text: "SPHEREx's filters change colour across each detector, so every pixel sees its own wavelength. We read it for the exact spot you're looking at from each image's wavelength table. _fits_render.wavelength_at_",
         },
         {
+          term: "102 channels",
+          text: "Each band is cut into 17 channels evenly spaced in log(wavelength), 102 in all. For a chosen channel, every visit shows the image whose filter saw the target closest to that wavelength, estimated from the image outline (within 1.5% of the measured value, checked on 3I/ATLAS frames in bands 1, 3 and 4), and the readout gives the exact wavelength and the gap. _frontend/src/lib/channels.js_",
+        },
+        {
+          term: "Alignment",
+          text: "Every picture is resampled north up from its own sky coordinates. Any offset left between frames of a fixed patch is then measured on the stars (a cross-correlation of the cleaned pictures, with a Gaussian fit to the peak: better than 0.05 pixel on test star fields) and removed in the same resampling, if the match is clear and the offset under 2 pixels. Pictures are lined up with the sequence's first frame; colour channels with each other; frames in “What changed” with the usual sky, which is itself stacked from aligned frames. _services/align.py_",
+        },
+        {
+          term: "Colour maps",
+          text: "Single-band pictures arrive as lossless 8-bit greyscale PNGs with one shared brightness scale. The Inferno colour map (matplotlib) is applied in the browser to the decoded pixels; the data is unchanged. _frontend/src/lib/colormaps.js_",
+        },
+        {
+          term: "Moving through this view",
+          text: "For a fixed patch of sky, SkyBoT is asked about up to 8 moments spread through the sequence; objects seen at several moments are drawn as tracks, and each known object gets an arrow along its predicted motion (SkyBoT's rates). _frontend/src/lib/motion.js_",
+        },
+        {
           term: "Colour pictures",
           text: "Bands 5, 3 and 1 as red, green and blue, each from the image nearest in time (within a week), each balanced separately. _services/color.py_",
         },
@@ -67,7 +83,7 @@ const en = {
       id: "limits",
       title: "Known limits",
       items: [
-        { text: "**Quick Release data.** These are early products; SPHEREx's calibration will improve, and numbers here may change. Nothing on this site is a science-grade measurement." },
+        { text: "**Early data.** Data Release 1 and the weekly Quick Releases are early products; SPHEREx's calibration will improve, and numbers here may change. Nothing on this site is a science-grade measurement." },
         { text: "**Big pixels.** At 6.15″ per pixel, close stars blend together, and a neighbour inside the 15″ circle adds its light to the brightness and spectrum." },
         { text: "**Bright things overflow.** SPHEREx is built for faint targets, so bright stars and asteroids saturate its detectors (in our tests: Mira in every band, Ceres in most images, and parts of Luhman 16's spectrum). Those images are marked \u201ctoo bright\u201d and left out of the charts." },
         { text: "**Each frame is a different wavelength.** A star can look brighter or fainter between frames simply because it was seen at a different wavelength. Compare frames of a similar wavelength before calling it variable." },
@@ -76,7 +92,8 @@ const en = {
         { text: "**Predicted positions.** The ring around a moving object is where its orbit says it should be; for poorly known orbits it can be off by a few pixels." },
         { text: "**Spot spectra mix dates.** A fixed spot's spectrum combines sky passes months apart; for a variable star the passes are coloured separately so you can tell." },
         { text: "**Candidates aren't discoveries.** Only catalogued objects are checked. A real new object needs follow-up observations and a report to the Minor Planet Center." },
-        { text: "**Free hosting.** The server runs on a free plan: the first request after a quiet spell can take longer, and images are fetched from IRSA the first time anyone asks for them." },
+        { text: "**Free hosting.** The server runs on a free plan: the first request after a quiet spell can take longer, and images are fetched from IRSA the first time anyone asks for them. To soften this, simultaneous requests for one picture share one download and one render, finished pictures are kept in memory, and your browser keeps every picture it has shown (service worker) so replays and return visits are instant." },
+        { text: "**Alignment needs stars.** In fields that are mostly nebula, or nearly empty, the offset can't be measured reliably; those frames are shown as recorded, and the readout says so." },
       ],
     },
     {
@@ -84,7 +101,7 @@ const en = {
       title: "Software",
       items: [
         {
-          text: "Backend: Python, FastAPI, astropy, NumPy, httpx, Postgres (Neon) for the Discovery log. Frontend: React, Vite, Aladin Lite, gifenc for GIF export. Tests run with pytest and Node's test runner.",
+          text: "Backend: Python, FastAPI, astropy, NumPy, httpx, Postgres (Neon) for the Discovery log. Frontend: React, Vite, Aladin Lite, gifenc for GIF export; pictures are decoded ahead of time and drawn on a canvas, with zoom and pan. Tests run with pytest and Node's test runner.",
         },
       ],
     },
@@ -102,7 +119,7 @@ const es = {
       items: [
         {
           term: "Imágenes de SPHEREx",
-          text: "Imágenes espectrales de nivel 2 del Quick Release de SPHEREx (colección spherex_qr2), del Archivo Científico Infrarrojo NASA/IPAC (IRSA). Las encontramos con el servicio Simple Image Access (SIA v2) de IRSA y descargamos recortes pequeños con su servicio de recortes, conservando las extensiones IMAGE, FLAGS, VARIANCE y ZODI y la tabla de longitud de onda por píxel (WCS-WAVE). Cada semana llegan datos nuevos.",
+          text: "Imágenes espectrales de nivel 2 de la Data Release 1 y la Quick Release 3 de SPHEREx (colecciones spherex_dr1 y spherex_qr3; IRSA retiró la búsqueda de la Quick Release 2 en noviembre de 2026), del Archivo Científico Infrarrojo NASA/IPAC (IRSA). Las encontramos con el servicio Simple Image Access (SIA v2) de IRSA y descargamos recortes pequeños con su servicio de recortes, conservando las extensiones IMAGE, FLAGS, VARIANCE y ZODI y la tabla de longitud de onda por píxel (WCS-WAVE). Una exposición que aparece en ambas conserva su procesado más reciente. Cada semana llegan datos nuevos.",
         },
         {
           term: "Objetos en movimiento",
@@ -131,6 +148,22 @@ const es = {
           text: "Los filtros de SPHEREx cambian de color a lo largo de cada detector, así que cada píxel ve su propia longitud de onda. La leemos para el punto exacto que estás mirando en la tabla de longitud de onda de cada imagen. _fits_render.wavelength_at_",
         },
         {
+          term: "102 canales",
+          text: "Cada banda se divide en 17 canales espaciados por igual en log(longitud de onda), 102 en total. Para el canal elegido, cada visita muestra la imagen cuyo filtro vio el objetivo más cerca de esa longitud de onda, estimada a partir del contorno de la imagen (con un 1,5% de diferencia como máximo respecto al valor medido, comprobado con imágenes de 3I/ATLAS en las bandas 1, 3 y 4), y la lectura da la longitud de onda exacta y la diferencia. _frontend/src/lib/channels.js_",
+        },
+        {
+          term: "Alineación",
+          text: "Cada imagen se remuestrea con el norte arriba a partir de sus propias coordenadas. El desfase que queda entre imágenes de una zona fija se mide después con las estrellas (correlación cruzada de las imágenes limpias, con un ajuste gaussiano del pico: mejor que 0,05 píxeles en campos de prueba) y se elimina en el mismo remuestreo, si la coincidencia es clara y el desfase es menor de 2 píxeles. Las imágenes se alinean con la primera de la secuencia; los canales de color entre sí; y en «Qué cambió», cada imagen con el cielo habitual, que a su vez se apila con imágenes alineadas. _services/align.py_",
+        },
+        {
+          term: "Escalas de color",
+          text: "Las imágenes de una banda llegan como PNG en escala de grises de 8 bits sin pérdida, con una escala de brillo común. La escala Inferno (de matplotlib) se aplica en el navegador a los píxeles ya decodificados; los datos no cambian. _frontend/src/lib/colormaps.js_",
+        },
+        {
+          term: "Lo que se mueve por esta vista",
+          text: "Para una zona fija del cielo, se consulta SkyBoT en hasta 8 momentos repartidos por la secuencia; los objetos vistos en varios momentos se dibujan como trayectorias, y cada objeto conocido lleva una flecha en la dirección de su movimiento previsto (las velocidades de SkyBoT). _frontend/src/lib/motion.js_",
+        },
+        {
           term: "Imágenes en color",
           text: "Las bandas 5, 3 y 1 en rojo, verde y azul, cada una de la imagen más cercana en el tiempo (a menos de una semana) y equilibrada por separado. _services/color.py_",
         },
@@ -156,7 +189,7 @@ const es = {
       id: "limits",
       title: "Límites conocidos",
       items: [
-        { text: "**Datos Quick Release.** Son productos preliminares; la calibración de SPHEREx mejorará y los números de aquí pueden cambiar. Nada en esta web es una medida de calidad científica." },
+        { text: "**Datos tempranos.** La Data Release 1 y las Quick Releases semanales son productos preliminares; la calibración de SPHEREx mejorará y los números de aquí pueden cambiar. Nada en esta web es una medida de calidad científica." },
         { text: "**Píxeles grandes.** Con 6,15″ por píxel, las estrellas cercanas se mezclan, y una vecina dentro del círculo de 15″ suma su luz al brillo y al espectro." },
         { text: "**Lo brillante satura.** SPHEREx está hecho para objetos débiles, así que las estrellas y asteroides brillantes saturan sus detectores (en nuestras pruebas: Mira en todas las bandas, Ceres en la mayoría de las imágenes y partes del espectro de Luhman 16). Esas imágenes se marcan como \u201cdemasiado brillante\u201d y quedan fuera de las gráficas." },
         { text: "**Cada imagen es una longitud de onda distinta.** Una estrella puede parecer más brillante o más débil entre imágenes solo porque se vio en otra longitud de onda. Compara imágenes de longitud de onda parecida antes de decir que es variable." },
@@ -165,7 +198,8 @@ const es = {
         { text: "**Posiciones previstas.** El anillo alrededor de un objeto en movimiento marca dónde dice su órbita que debería estar; en órbitas poco conocidas puede desviarse unos píxeles." },
         { text: "**Los espectros de un punto mezclan fechas.** El espectro de un punto fijo combina pasadas por el cielo separadas por meses; en una estrella variable las pasadas se colorean aparte para distinguirlas." },
         { text: "**Un candidato no es un descubrimiento.** Solo se comprueban los objetos catalogados. Un objeto nuevo de verdad necesita observaciones de seguimiento y un informe al Minor Planet Center." },
-        { text: "**Alojamiento gratuito.** El servidor usa un plan gratuito: la primera petición tras un rato sin uso puede tardar más, y las imágenes se piden a IRSA la primera vez que alguien las solicita." },
+        { text: "**Alojamiento gratuito.** El servidor usa un plan gratuito: la primera petición tras un rato sin uso puede tardar más, y las imágenes se piden a IRSA la primera vez que alguien las solicita. Para suavizarlo, las peticiones simultáneas de una misma imagen comparten una descarga y un procesado, las imágenes terminadas se guardan en memoria, y tu navegador conserva cada imagen que ha mostrado (service worker), así que repetir una secuencia o volver es instantáneo." },
+        { text: "**La alineación necesita estrellas.** En campos que son casi todo nebulosa, o casi vacíos, el desfase no se puede medir con fiabilidad; esas imágenes se muestran tal como se tomaron y la lectura lo indica." },
       ],
     },
     {
@@ -173,7 +207,7 @@ const es = {
       title: "Software",
       items: [
         {
-          text: "Servidor: Python, FastAPI, astropy, NumPy, httpx y Postgres (Neon) para el Registro de descubrimientos. Web: React, Vite, Aladin Lite y gifenc para exportar GIF. Las pruebas usan pytest y el ejecutor de pruebas de Node.",
+          text: "Servidor: Python, FastAPI, astropy, NumPy, httpx y Postgres (Neon) para el Registro de descubrimientos. Web: React, Vite, Aladin Lite y gifenc para exportar GIF; las imágenes se decodifican por adelantado y se dibujan en un canvas, con zoom y desplazamiento. Las pruebas usan pytest y el ejecutor de pruebas de Node.",
         },
       ],
     },

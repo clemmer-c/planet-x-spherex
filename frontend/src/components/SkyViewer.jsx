@@ -243,7 +243,7 @@ export default function SkyViewer({
 
   return (
     <div className="sky-viewer-shell">
-      <div ref={containerRef} className="sky-viewer" aria-label={t("map.label")} data-tour="map" />
+      <div ref={containerRef} className="sky-viewer" role="group" aria-label={t("map.label")} data-tour="map" />
       <div className="sky-tools">
         <select
           className="sky-survey"

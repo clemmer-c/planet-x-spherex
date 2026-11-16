@@ -29,6 +29,9 @@ _FILENAME_RE = re.compile(
 
 _MJD_EPOCH = datetime(1858, 11, 17, tzinfo=timezone.utc)
 
+# ..._spx_l2b-v27-2026-268.fits: processing version and date (year, day of year)
+_VERSION_RE = re.compile(r"_spx_l2b-v(?P<version>\d+)-(?P<year>\d{4})-(?P<day>\d{3})")
+
 
 def build_sia_params(
     ra: float,
@@ -137,3 +140,32 @@ def parse_sia_csv(text: str, band: int | None = None) -> list[dict]:
         )
     frames.sort(key=lambda f: (f["mjd_start"] is None, f["mjd_start"] or 0, f["obs_id"]))
     return frames
+
+
+def exposure_key(url: str) -> str | None:
+    """The same exposure has the same planning period, exposure number and detector in every
+    release (DR1, QR3, ...); only the processing part of the name differs."""
+    m = _FILENAME_RE.search(url)
+    return f"{m['period']}_{m['large']}_{m['small']}D{m['detector']}" if m else None
+
+
+def _processing(url: str) -> tuple[int, int, int]:
+    m = _VERSION_RE.search(url)
+    return (int(m["version"]), int(m["year"]), int(m["day"])) if m else (0, 0, 0)
+
+
+def merge_releases(*frame_lists: list[dict]) -> list[dict]:
+    """Combine frame lists from several collections, keeping one copy of each exposure: the one
+    processed with the newest pipeline version (then the latest processing date). Oldest first."""
+    best: dict[str, dict] = {}
+    loose: list[dict] = []
+    for frames in frame_lists:
+        for f in frames:
+            key = exposure_key(f["access_url"])
+            if key is None:
+                loose.append(f)
+            elif key not in best or _processing(f["access_url"]) > _processing(best[key]["access_url"]):
+                best[key] = f
+    merged = list(best.values()) + loose
+    merged.sort(key=lambda f: (f["mjd_start"] is None, f["mjd_start"] or 0, f["obs_id"]))
+    return merged

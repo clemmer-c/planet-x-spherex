@@ -73,3 +73,22 @@ test("both renderers can say what a frame measured", async () => {
   assert.equal(colour.pathname, "/api/color/info");
   assert.equal(colour.searchParams.get("mjd"), String(FRAME.mjd_start));
 });
+
+test("alignment: grey frames name the reference file, colour frames its date", () => {
+  const ref = { ...FRAME, access_url: FRAME.access_url.replace("0192", "0001"), mjd_start: 60800 };
+  const grey = query(greyRenderer.url(FRAME, CENTER, { vmin: 1, vmax: 2, ref: ref.access_url }, { align: true }));
+  assert.equal(grey.get("align_to"), ref.access_url);
+  const off = query(greyRenderer.url(FRAME, CENTER, { vmin: 1, vmax: 2, ref: ref.access_url }));
+  assert.equal(off.get("align_to"), null);
+  const self = query(greyRenderer.url(FRAME, CENTER, { ref: FRAME.access_url }, { align: true }));
+  assert.equal(self.get("align_to"), null, "the reference itself isn't moved");
+  const colour = query(colorRenderer.url(FRAME, CENTER, { refMjd: 60800 }, { align: true }));
+  assert.equal(colour.get("align_mjd"), "60800");
+});
+
+test("the wavelength picker's frames come from the band holding the channel", () => {
+  assert.equal(apiBand("wl", 1), 1);
+  assert.equal(apiBand("wl", 40), 3);
+  assert.equal(apiBand("wl", 102), 6);
+  assert.equal(rendererFor("wl"), greyRenderer);
+});

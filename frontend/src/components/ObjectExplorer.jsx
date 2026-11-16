@@ -8,6 +8,7 @@ import useObjectTrack, { trackKey } from "../hooks/useObjectTrack.js";
 import { rendererFor } from "../lib/renderers.js";
 import { fetchObjectTrack } from "../api/client.js";
 import { SPECTRUM_SIZE_DEG, planObjectSpectrum } from "../lib/spectrum.js";
+import { channelInfo } from "../lib/channels.js";
 import featured from "../data/featured.js";
 import { writeUrl } from "../lib/urlState.js";
 import { useI18n } from "../i18n/I18n.jsx";
@@ -27,7 +28,9 @@ const CENTER = { x: 0.5, y: 0.5 };
 // demo: the landing demo is on: open 3I/ATLAS and play it.
 export const DEMO_ID = "3i-atlas";
 
-export default function ObjectExplorer({ band, setBand, group, size, onSkyChange, onFootprints, active, boot, demo, onPlayingChange, onPicture }) {
+// channel: the wavelength channel (1-102) when band is "wl". The follow view then shows, per
+// visit, the image nearest that wavelength; the fixed view keeps every image of that band.
+export default function ObjectExplorer({ band, setBand, channel, group, size, onSkyChange, onFootprints, active, boot, demo, onPlayingChange, onPicture }) {
   const { t, pick } = useI18n();
   const [query, setQuery] = useState(null);
   const [preset, setPreset] = useState(null);
@@ -39,9 +42,11 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
   // left over from a previous search is ignored instead of pointing at empty sky.
   const [anchorState, setAnchor] = useState(null);
 
-  const follow = useObjectTrack(query, band, group);
-  const all = useObjectTrack(view === "fixed" ? query : null, band, "all");
-  const anchorKey = trackKey(query, band, "all");
+  const wanted = useMemo(() => (band === "wl" && channel ? channelInfo(channel) : null), [band, channel]);
+  const allBand = wanted ? wanted.band : band;
+  const follow = useObjectTrack(query, band, group, channel);
+  const all = useObjectTrack(view === "fixed" ? query : null, allBand, "all");
+  const anchorKey = trackKey(query, allBand, "all");
   const anchor = anchorState?.key === anchorKey ? anchorState : null;
 
   function search(q, featuredEntry = null, options = {}) {
@@ -253,7 +258,8 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
         <div className="result-heading object-heading" key={follow.object.name}>
           <h2>{follow.object.name}</h2>
           {preset?.blurb && <p className="blurb">{pick(`featured.${preset.id}.blurb`, preset.blurb)}</p>}
-          {preset && band !== "color" && <p className="muted small">{t("object.openedIn", { band: preset.band })}</p>}
+          {preset && band !== "color" && band !== "wl" && <p className="muted small">{t("object.openedIn", { band: preset.band })}</p>}
+          {wanted && view === "fixed" && <p className="muted small">{t("wl.fixedNote", { band: wanted.band })}</p>}
           <p className="muted">
             {view === "follow"
               ? t("object.followNote", { n: follow.frames.length, total: follow.totalFrames })
@@ -291,6 +297,8 @@ export default function ObjectExplorer({ band, setBand, group, size, onSkyChange
           onIndexChange={setCurrent}
           details={details}
           renderer={renderer}
+          alignable={view === "fixed"}
+          wanted={wanted}
           changesAvailable={changesAvailable}
           flagContext={flagContext}
           subject={t("subject.object")}

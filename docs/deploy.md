@@ -106,3 +106,13 @@ docker build -t spherex-star-gazing .
 docker run -p 10000:10000 spherex-star-gazing
 # open http://localhost:10000
 ```
+
+## Checking performance after a deploy
+
+- `/api/stats`: pictures and arrays held in memory, how many requests were answered from memory
+  (`hits`) and how many pictures were actually made (`builds`), downloads in flight, disk cache size.
+- The site registers a service worker (`frontend/public/sw.js`) in production. It keeps pictures on
+  the visitor's device (up to 600) and image lists for quick return visits. After changing how
+  pictures are made, bump `VERSION` in `sw.js` so browsers drop their old copies.
+- SPHEREx collections searched: `SIA_COLLECTIONS` (default `spherex_dr1,spherex_qr3`). If IRSA
+  renames them again, set this in Render's environment without redeploying code.

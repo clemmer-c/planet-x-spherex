@@ -70,6 +70,22 @@ class Scale(BaseModel):
     vmax: float
 
 
+class Alignment(BaseModel):
+    """How one frame was lined up with its sequence's reference frame (services/align.py).
+
+    dx/dy: offset measured from the stars, in SPHEREx pixels (east-west, north-south as drawn).
+    applied: whether the picture was resampled to remove it (small or untrustworthy offsets aren't).
+    """
+
+    dx_px: float = 0.0
+    dy_px: float = 0.0
+    arcsec: float = 0.0
+    quality: float = 0.0
+    ok: bool = False
+    applied: bool = False
+    reference: bool = False  # this is the reference frame itself
+
+
 class ChannelScale(Scale):
     """Display limits for one colour channel of a three-band image."""
 
@@ -128,6 +144,8 @@ class KnownObject(BaseModel):
     vmag: float | None = None  # predicted visible brightness
     likely_visible: bool = False  # bright enough that SPHEREx probably shows it (rough guide)
     rate_arcsec_per_hour: float | None = None
+    rate_ra_arcsec_per_hour: float | None = None  # east positive, on the sky
+    rate_dec_arcsec_per_hour: float | None = None  # north positive
     distance_au: float | None = None
     position_error_arcsec: float | None = None
     link: str

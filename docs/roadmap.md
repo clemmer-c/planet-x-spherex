@@ -143,6 +143,37 @@ hosting (browser caching only, no paid always-on instance or CDN); landing demo 
 - [x] Sky map opened on a comet from a shared link no longer jumps to M42 (the default was a name,
       looked up asynchronously; now coordinates)
 
+## November 2026 upgrade (five areas)
+
+Team decisions: keep the free hosting and cache harder (no CDN); a 102-channel wavelength slider that
+shows the nearest picture per visit with the gap labelled; Inferno as the one extra colour map (grey
+stays the default); everything in one update.
+
+- [x] **Data fix:** IRSA retired the QR2 search (Nov 2026), so every spot search returned nothing.
+      Now searches Data Release 1 and Quick Release 3 and merges them (one copy per exposure, newest
+      processing). MOST frames carry their image corners, so comets work with the wavelength picker.
+- [x] 1. Data fidelity: 102-channel picker (`lib/channels.js`, `WavelengthPicker`), readout of the gap
+      to the chosen wavelength; Inferno colour map applied in the browser to the lossless greyscale
+      PNGs (also in downloads); sub-pixel alignment on the stars (`services/align.py`, < 0.05 px on
+      test fields) for fixed-sky sequences, between colour channels, and in "What changed" (stack and
+      frames).
+- [x] 2. Smooth viewer: frames decoded ahead into a shared cache (`lib/frameCache.js`, memory budget
+      by device) and drawn on a canvas (`SkyCanvas`), zoom 1–16× (pinch, Ctrl + scroll, double-click,
+      + − 0 keys, buttons) and drag/Shift + arrow pan with a zoom-aware scale bar; timeline grouped
+      into six-month sky passes with download progress per frame and Page Up/Down to jump passes;
+      slow lookups wait until the frame settles, so scrubbing is instant.
+- [x] 3. Comparison: "Compare two" blinks automatically (default) or swipes; B key; motion arrows for
+      known asteroids (SkyBoT rates) and the followed object; "Moving through this view" finds known
+      asteroids across the sequence by itself and draws their tracks.
+- [x] 4. Performance: simultaneous requests for one cutout share one IRSA download, identical picture
+      requests share one render, finished PNGs kept in memory with ETags / 304s, arrays cached, frame
+      lists cacheable for an hour, service worker on the visitor's device (pictures cache-first, lists
+      stale-while-revalidate), sky-map script deferred. Load test (fake IRSA at 0.4 s): 300 simultaneous
+      requests for 20 frames in 2.7 s with 20 downloads (10.3 s before sharing renders); repeats < 1 ms.
+- [x] 5. Onboarding: first-visit welcome dialog (focus trap, Esc), band legend "What are SPHEREx's
+      102 colours?", tooltips on every control, five-step tour, accessible names on the viewer and
+      timeline, translated flag hint; axe-core: no violations in English or Spanish.
+
 ## Stretch
 
 - [ ] All-sky coverage map as a landing view

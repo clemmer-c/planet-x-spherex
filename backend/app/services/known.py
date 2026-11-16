@@ -147,6 +147,10 @@ def parse_skybot(rows: list[dict] | None, ra0: float, dec0: float, size_deg: flo
                 "vmag": vmag,
                 "likely_visible": vmag is not None and vmag <= LIKELY_VISIBLE_VMAG,
                 "rate_arcsec_per_hour": round(rate, 2) if rate is not None else None,
+                # Direction of motion on the sky (SkyBoT's dRA already includes cos(dec)): east and
+                # north positive. Drawn as an arrow on the picture.
+                "rate_ra_arcsec_per_hour": round(float(rate_ra), 2) if rate is not None else None,
+                "rate_dec_arcsec_per_hour": round(float(rate_dec), 2) if rate is not None else None,
                 "distance_au": row.get("dg (ua)"),
                 "position_error_arcsec": row.get("Err (arcsec)"),
                 "link": jpl_link(number, name, kind),

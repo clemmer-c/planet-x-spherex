@@ -110,7 +110,7 @@ export default {
   "player.speed.slow": "Slow",
   "player.speed.normal": "Normal",
   "player.speed.fast": "Fast",
-  "player.keyboardHint": "Keyboard: ← → step through frames · space plays and pauses",
+  "player.keyboardHint": "Keyboard: ← → step through frames · space plays and pauses · B blinks two dates · + − zoom (pinch or Ctrl + scroll too)",
   "player.compareWith": "Compare with (left side)",
   "player.compareOption": "Frame {i} · {date}",
   "player.compareOnScreen": "(the one on screen)",
@@ -410,11 +410,160 @@ export default {
   "tour.skip": "Skip the tour",
   "tour.choose.title": "1 · Choose what to look at",
   "tour.choose.text": "“Spot on the sky” shows every SPHEREx image of one place: search a name, type coordinates, click the map, or pick a featured star. “Comet or asteroid” follows something through the solar system. The “Discovery log” lists what visitors have flagged.",
-  "tour.flipbook.title": "2 · Flip through the images",
+  "tour.flipbook.title": "3 · Flip through the images",
   "tour.flipbook.text": "These are real SPHEREx images of the same patch of sky, oldest first. Press Play (or the space bar) and step with ← →. Anything that jumps between frames is moving: that's what you're hunting. “What changed” removes the usual sky so only the changes are left.",
-  "tour.tools.title": "3 · Measure it, flag it, share it",
+  "tour.tools.title": "5 · Measure it, flag it, share it",
   "tour.tools.text": "Under the pictures: how bright it was in every frame, and its Spectrum in 102 infrared colours, SPHEREx's superpower, which shows what it's made of. Seen something move? Flag it for the Discovery log. Copy a link to this exact view, or download it as a GIF or video.",
 
   // Landing demo
   "app.demoJump": "Go to the full-size pictures",
+
+  // ---- November 2026 upgrade ----
+  // Picture viewer (components/SkyCanvas.jsx)
+  "viewer.roledescription": "zoomable picture",
+  "viewer.label": "SPHEREx picture, zoom {zoom}",
+  "viewer.zoomIn": "Zoom in",
+  "viewer.zoomInKey": "Zoom in (+ key)",
+  "viewer.zoomOut": "Zoom out",
+  "viewer.zoomOutKey": "Zoom out (− key)",
+  "viewer.reset": "Reset zoom",
+  "viewer.resetKey": "Back to the whole picture (0 key)",
+  "viewer.help":
+    "To zoom: pinch, Ctrl + scroll, double-click, or the + and − buttons. Drag to move around when zoomed in. With the picture focused, the + − and 0 keys zoom and Shift + arrow keys move around.",
+  "flag.clickHint": "Click the moving thing",
+
+  // Timeline (components/Timeline.jsx)
+  "timeline.passes": "Sky passes",
+  "timeline.passN": "Pass {n}",
+  "timeline.jumpPass": "Go to sky pass {n} ({span})",
+  "timeline.inPass": "Sky pass {n} of {of}",
+  "timeline.help": "Left and right arrows step one frame; Page Up and Page Down jump to the previous or next six-month sky pass; Home and End go to the first and last frame.",
+  "timeline.buffered": "{ready} of {n} pictures downloaded and ready to play",
+
+  // What to show
+  "view.infoLabel": "About the three ways to look",
+  "view.picture.tip": "the pictures as SPHEREx took them, played as a time-lapse.",
+  "view.changes.tip": "each picture minus the usual sky, so only what changed is left: orange brighter, blue fainter.",
+  "view.compare.tip": "two dates side by side: blink between them, or slide a divider across.",
+  "compare.how": "How to compare",
+  "compare.blink": "Blink",
+  "compare.swipe": "Swipe",
+  "compare.blinkKey": "Start or pause blinking (space bar)",
+  "compare.pauseBlink": "Pause blinking",
+  "compare.startBlink": "Blink",
+  "compare.blinkSpeed": "Blink speed",
+  "compare.blinkWith": "Blink with",
+  "compare.blinkHint":
+    "The picture flips between A (the frame chosen on the slider) and B (this one). Stars stay put; anything that jumps back and forth has moved. This is how Clyde Tombaugh found Pluto in 1930.",
+  "player.keyboardHintCompare": "Keyboard: ← → change frame A · space starts and pauses the blink · + − zoom",
+
+  // Colour maps
+  "cmap.label": "Colours",
+  "cmap.grey": "Grey",
+  "cmap.inferno": "Inferno",
+  "cmap.infoLabel": "About the colour maps",
+  "cmap.info":
+    "Infrared has no colour our eyes can see, so a single band is drawn in shades of one scale. Grey is the plain view. Inferno runs from black through purple and orange to yellow: equal steps in brightness look like equal steps in colour, which makes faint detail easier to pick out, and it reads well for colour-blind visitors. Only the drawing changes; the data is the same.",
+
+  // Alignment
+  "align.label": "Line up frames on the stars",
+  "align.infoLabel": "About lining up the frames",
+  "align.info":
+    "Each SPHEREx picture is placed on the sky using its own coordinates, which are good to about a second of arc. Over a time-lapse that small error still makes the stars wobble by a fraction of a pixel. With this on, the server measures any leftover offset from the stars themselves and shifts each frame to match the first one, to about 1/20 of a pixel, so only real motion is left.",
+  "align.isReference": "This is the reference frame: the others are lined up with it.",
+  "align.couldnt": "Not enough stars here to line this frame up, so it is shown as recorded.",
+  "align.already": "Already lined up with the reference frame (within 1/20 of a pixel).",
+  "align.nudged": "Lined up with the reference frame: nudged {px} pixels ({arcsec}″) using the stars.",
+
+  // Motion
+  "motion.label": "Motion arrows and tracks",
+  "movers.title": "Moving through this view",
+  "movers.scanning": "checking {done} of {total} moments…",
+  "movers.found": "{n} known asteroids or comets",
+  "movers.none": "No known asteroids or comets pass through this patch while SPHEREx was looking.",
+  "movers.bright": "bright enough to see",
+  "movers.faint": "probably too faint to see",
+  "movers.seenIn": "in {n} of the moments checked",
+  "movers.show": "Show me",
+  "movers.tracksNote": "Their paths are drawn on the picture as dotted orange lines.",
+  "movers.onceNote": "{n} only pass through briefly.",
+  "movers.unknownHint": "Something moving that isn't listed? Try “What changed”.",
+
+  // Wavelength picker (components/WavelengthPicker.jsx)
+  "controls.wavelength": "Exact wavelength · 1 of 102 channels ({um} µm)",
+  "wl.label": "Wavelength channel",
+  "wl.infoLabel": "About the 102 channels",
+  "wl.info":
+    "SPHEREx splits 0.75–5 µm into 102 narrow channels, 17 in each of its six bands. Its filters change colour across each detector, so every picture sees a spot at one particular channel, and over six months each spot passes through all 102. Pick a channel and you get, for each visit, the picture taken closest to it; how close is shown under the picture.",
+  "wl.value": "Channel {ch} · {um} · band {band}",
+  "wl.valueText": "Channel {ch} of 102, {um} micrometres, in band {band}",
+  "wl.bandShort": "B{band}",
+  "wl.note": "This channel covers {lo} to {hi}.",
+  "wl.quick": "Jump to",
+  "wl.group": "the closest to this wavelength of {n} images in this group",
+  "wl.frameGap": "{pct}% from the chosen wavelength",
+  "wl.asked": "You chose channel {ch} ({um}).",
+  "wl.spotOn": "This picture saw {um}: spot on.",
+  "wl.gap": "This picture saw {um}, {pct}% {dir}.",
+  "wl.longer": "longer",
+  "wl.shorter": "shorter",
+  "wl.estimated": "(estimated from the image outline; measuring…)",
+  "wl.showingNote": "the picture closest to {um} µm in each visit (band {band})",
+  "wl.fixedNote": "The fixed view shows every band {band} picture of this patch; each one's wavelength is under it.",
+
+  // Band legend (components/BandLegend.jsx)
+  "legend.summary": "What are SPHEREx's 102 colours?",
+  "legend.eyes": "your eyes",
+  "legend.intro":
+    "Our eyes see 0.4–0.7 µm. SPHEREx sees 0.75–5 µm: infrared, up to seven times longer waves, in six bands (numbered) cut into 102 channels (the small ticks). Different things shine, or cast shadows, at different wavelengths.",
+  "legend.stars.name": "Starlight",
+  "legend.stars.text": "ordinary stars are brightest at short wavelengths; most of what you see in band 1 is stars.",
+  "legend.dwarfs.name": "Cool brown dwarfs",
+  "legend.dwarfs.text": "failed stars glow here, with dips where methane and water in their air absorb.",
+  "legend.kband.name": "K band",
+  "legend.kband.text": "the classic infrared window astronomers use to see through dust into the Milky Way's centre.",
+  "legend.ice.name": "Water ice",
+  "legend.ice.text": "frozen water on dust grains and comets absorbs here; mapping it is one of SPHEREx's main goals.",
+  "legend.pah.name": "Warm dust (PAHs)",
+  "legend.pah.text": "soot-like molecules in star-forming clouds glow here.",
+  "legend.co2.name": "Carbon dioxide",
+  "legend.co2.text": "CO₂ ice and gas: comet 3I/ATLAS glows strongly here.",
+  "legend.co.name": "Carbon monoxide",
+  "legend.co.text": "CO gas from comets and young stars.",
+
+  // Welcome (components/Welcome.jsx)
+  "welcome.eyebrow": "Welcome",
+  "welcome.title": "See the infrared sky change",
+  "welcome.intro":
+    "Since 2025, NASA's **SPHEREx** telescope has photographed the whole sky every six months in **102 colours of infrared light**. This site lets you flip through its real pictures of any spot and watch what changes.",
+  "welcome.s1.title": "Pick a spot or a moving object",
+  "welcome.s1.text": "Search a star or galaxy, click the sky map, or follow a comet or asteroid, like the interstellar comet 3I/ATLAS on its way through our solar system.",
+  "welcome.s2.title": "Spot what moves",
+  "welcome.s2.text":
+    "Press Play, or Blink two dates. Stars stay put; anything that jumps is moving. Known asteroids are labelled and tracked for you, and “What changed” highlights the rest.",
+  "welcome.s3.title": "Choose the colour of light",
+  "welcome.s3.text": "Each band shows something different, from starlight to water ice. Pick one of the 102 channels to see the sky at exactly that wavelength.",
+  "welcome.keys": "Keyboard: ← → step · space play/pause · B blink · + − zoom. Everything works with a screen reader.",
+  "welcome.tour": "Take the 1-minute tour",
+  "welcome.start": "Start exploring",
+  "footer.welcome": "Welcome",
+
+  // Control tips
+  "controls.showInInfoLabel": "About bands and colour",
+  "controls.showInInfo":
+    "Colour combines three bands (5, 3 and 1) into one picture. A single band is one detector: sharper detail, one range of infrared. Exact wavelength picks one of the 102 channels.",
+  "controls.imagesInfoLabel": "About how many images to show",
+  "controls.imagesInfo":
+    "SPHEREx sees each spot in bursts: several pictures over a few days, then nothing for six months. “One every few days” keeps the best-centred picture from each burst; “Every image” shows them all.",
+  "controls.fovInfoLabel": "About the field of view",
+  "controls.fovInfo":
+    "How much sky each picture covers. The full Moon is 0.5° across. Wider fields show more context but take longer to fetch from NASA's archive.",
+
+  // Tour, new steps
+  "tour.colours.title": "2 · Pick the colour of light",
+  "tour.colours.text":
+    "SPHEREx sees 102 infrared colours. Choose colour (three bands mixed), one band, or one exact channel. “What are SPHEREx's 102 colours?” below explains what shows up where.",
+  "tour.compare.title": "4 · Compare and zoom",
+  "tour.compare.text":
+    "“Compare two” blinks between two dates, the classic way to find moving things, or slides a divider across. Zoom with a pinch, Ctrl + scroll or the + − buttons, and drag to look around.",
 };

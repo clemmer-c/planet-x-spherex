@@ -13,3 +13,9 @@ test("pixel count across a cutout", () => {
   assert.equal(pixelsAcross(0.25), 146);
   assert.equal(pixelsAcross(1), 585);
 });
+
+test("zoomed-in views get a bar in arcseconds", () => {
+  const bar = scaleBar(0.25 / 16);
+  assert.equal(bar.label, "10″");
+  assert.ok(bar.fraction > 0 && bar.fraction <= 0.34);
+});

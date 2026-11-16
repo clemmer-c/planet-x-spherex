@@ -17,8 +17,17 @@ What you can do there:
   carbon dioxide gas around the comet.
 - **Track brightness over time**, flag moving objects for a public **Discovery log**, and **share**
   any view as a link, GIF or video.
-- **In English and Spanish**, with a guided tour, keyboard shortcuts (← → step, space play/pause)
-  and screen-reader descriptions of motion.
+- **Compare and zoom.** Blink two dates automatically or swipe between them; zoom up to 16× with a
+  pinch, Ctrl + scroll or the + − buttons, and drag to pan. Frames are lined up on the stars to a
+  fraction of a pixel, known asteroids are tracked across the sequence with motion arrows, and
+  single bands can be drawn in grey or the Inferno colour map.
+- **Pick any of the 102 wavelength channels**: for each visit the site shows the picture taken
+  closest to that wavelength and says how close it was. A band legend explains what shows up where.
+- **In English and Spanish**, with a welcome screen, a five-step guided tour, tooltips, keyboard
+  shortcuts (← → step, space play/pause, B blink, + − zoom) and screen-reader descriptions of motion.
+- **Fast on free hosting**: pictures are decoded ahead of time and drawn on a canvas; the server
+  shares simultaneous requests for the same picture and keeps finished ones in memory; a service
+  worker keeps every picture on the visitor's device for instant replays.
 
 Two ways to explore:
 
@@ -111,7 +120,8 @@ This publication makes use of data products from the Spectro-Photometer for the 
 Epoch of Reionization and Ices Explorer (SPHEREx), which is a joint project of the Jet Propulsion Laboratory
 and the California Institute of Technology, and is funded by the National Aeronautics and Space Administration.
 
-SPHEREx Quick Release DOIs: QR2 10.26131/IRSA652, QR3 10.26131/IRSA662. Data served by NASA/IPAC Infrared
-Science Archive (IRSA).
+Images come from SPHEREx Data Release 1 and Quick Release 3 (IRSA retired the Quick Release 2 search in
+November 2026). Quick Release DOIs: QR2 10.26131/IRSA652, QR3 10.26131/IRSA662. Data served by NASA/IPAC
+Infrared Science Archive (IRSA).
 
 See `docs/` for how the pieces fit together and what is planned next.

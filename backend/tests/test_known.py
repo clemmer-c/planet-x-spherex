@@ -38,6 +38,12 @@ class ParseTest(unittest.TestCase):
         self.assertAlmostEqual(first["y"], 0.5, delta=0.01)
         self.assertIn("sstr=1", first["link"])
         self.assertGreater(first["rate_arcsec_per_hour"], 20)
+        # The direction parts make up the total rate (drawn as a motion arrow on the picture).
+        self.assertAlmostEqual(
+            (first["rate_ra_arcsec_per_hour"] ** 2 + first["rate_dec_arcsec_per_hour"] ** 2) ** 0.5,
+            first["rate_arcsec_per_hour"],
+            delta=0.05,
+        )
 
     def test_only_objects_inside_the_picture(self):
         wide = parse_skybot(CERES_ROWS, CERES_RA, CERES_DEC, 0.6)

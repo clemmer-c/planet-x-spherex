@@ -17,3 +17,13 @@ createRoot(document.getElementById("root")).render(
     </I18nProvider>
   </StrictMode>,
 );
+
+// Keep pictures on this device for instant replays and repeat visits (public/sw.js).
+// Production only: in development it would serve stale code.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      /* fine: the site works without it */
+    });
+  });
+}

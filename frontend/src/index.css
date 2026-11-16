@@ -879,7 +879,7 @@ select:focus-visible,
 .frame-annotations .ring {
   fill: none;
   stroke: var(--lime);
-  stroke-width: 0.7;
+  stroke-width: calc(0.7px * var(--k, 1));
   filter: drop-shadow(0 0 1.5px rgba(161, 205, 63, 0.9));
 }
 
@@ -887,7 +887,7 @@ select:focus-visible,
 .frame-annotations .ring-pulse {
   fill: none;
   stroke: var(--lime);
-  stroke-width: 0.5;
+  stroke-width: calc(0.5px * var(--k, 1));
   transform-box: fill-box;
   transform-origin: center;
   animation: pulse 2.4s var(--ease) infinite;
@@ -1572,30 +1572,32 @@ select:focus-visible,
 .frame-annotations .known circle {
   fill: none;
   stroke: #ffb35c;
-  stroke-width: 0.45;
+  stroke-width: calc(0.45px * var(--k, 1));
   filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
 }
 
 .frame-annotations .known text {
+  text-rendering: geometricPrecision;
   fill: #ffe2b8;
   font: 600 2.6px var(--font-text);
+  font-size: calc(2.6px * var(--k, 1));
   paint-order: stroke;
   stroke: rgba(0, 0, 0, 0.85);
-  stroke-width: 0.7px;
+  stroke-width: calc(0.7px * var(--k, 1));
 }
 
 .frame-annotations .known-faint {
   fill: none;
   stroke: rgba(255, 179, 92, 0.55);
-  stroke-width: 0.3;
-  stroke-dasharray: 0.8 0.8;
+  stroke-width: calc(0.3px * var(--k, 1));
+  stroke-dasharray: calc(0.8px * var(--k, 1)) calc(0.8px * var(--k, 1));
 }
 
 .frame-annotations .spot {
   fill: rgba(242, 216, 87, 0.08);
   stroke: #f2d857;
-  stroke-width: 0.4;
-  stroke-dasharray: 1 0.7;
+  stroke-width: calc(0.4px * var(--k, 1));
+  stroke-dasharray: calc(1px * var(--k, 1)) calc(0.7px * var(--k, 1));
 }
 
 .frame-annotations .spot.is-clickable {
@@ -1606,30 +1608,31 @@ select:focus-visible,
 .frame-annotations .mark-path {
   fill: none;
   stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 0.3;
-  stroke-dasharray: 1 1;
+  stroke-width: calc(0.3px * var(--k, 1));
+  stroke-dasharray: calc(1px * var(--k, 1)) calc(1px * var(--k, 1));
 }
 
 .frame-annotations .mark-other {
   fill: none;
   stroke: #ffffff;
-  stroke-width: 0.35;
+  stroke-width: calc(0.35px * var(--k, 1));
 }
 
 .frame-annotations .mark-here circle,
 .frame-annotations .mark-here path {
   fill: none;
   stroke: #ffffff;
-  stroke-width: 0.5;
+  stroke-width: calc(0.5px * var(--k, 1));
   filter: drop-shadow(0 0 1px rgba(0, 0, 0, 1));
 }
 
-.frame-image.is-flagging {
+.picture-viewer.is-flagging {
   cursor: crosshair;
 }
 
-.frame-image.is-flagging::after {
-  content: "Click the moving thing";
+/* The hint text comes from the translations (data-hint on the viewer). */
+.picture-viewer.is-flagging::after {
+  content: attr(data-hint);
   position: absolute;
   top: 10px;
   left: 50%;
@@ -2684,5 +2687,890 @@ select:focus-visible,
 
   .tour-spotlight {
     transition: none;
+  }
+}
+
+/* =====================================================================================
+   November 2026 upgrade: canvas viewer, timeline, compare tools, wavelength picker,
+   band legend, tooltips and the welcome dialog.
+   ===================================================================================== */
+
+/* ---------- Picture viewer (components/SkyCanvas.jsx) ---------- */
+
+.picture-viewer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: pan-y; /* one finger scrolls the page until zoomed in */
+  cursor: zoom-in;
+  outline: none;
+}
+
+.picture-viewer.is-zoomed {
+  touch-action: none;
+  cursor: grab;
+}
+
+.picture-viewer.is-zoomed:active {
+  cursor: grabbing;
+}
+
+.picture-viewer:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--lime);
+}
+
+.zoom-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.sky-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.picture-viewer.is-smooth .sky-canvas {
+  image-rendering: auto;
+}
+
+.zoom-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 3;
+}
+
+.zoom-btn {
+  min-width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid var(--line-strong);
+  background: rgba(0, 29, 22, 0.78);
+  color: var(--pale);
+  font: 600 12px var(--font-text);
+  cursor: pointer;
+  padding: 0 6px;
+  transition:
+    background-color 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+
+.zoom-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.zoom-btn:hover:not(:disabled) {
+  border-color: var(--lime);
+  background: rgba(1, 70, 95, 0.9);
+}
+
+.zoom-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.zoom-btn:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.blink-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  pointer-events: none;
+  border: 1px solid rgba(161, 205, 63, 0.6);
+}
+
+.blink-tag.is-other {
+  border-color: rgba(98, 182, 232, 0.8);
+}
+
+/* Things drawn over the picture: tracks and motion arrows */
+.frame-annotations .track polyline {
+  fill: none;
+  stroke-width: calc(0.45px * var(--k, 1));
+  stroke-dasharray: calc(1.2px * var(--k, 1)) calc(1px * var(--k, 1));
+  stroke-linecap: round;
+}
+
+.frame-annotations .track circle {
+  stroke: none;
+}
+
+.frame-annotations .track-target polyline {
+  stroke: rgba(204, 229, 143, 0.7);
+}
+
+.frame-annotations .track-target circle {
+  fill: rgba(204, 229, 143, 0.8);
+}
+
+.frame-annotations .track-known polyline {
+  stroke: rgba(255, 179, 92, 0.45);
+}
+
+.frame-annotations .track-known circle {
+  fill: rgba(255, 179, 92, 0.55);
+}
+
+.frame-annotations .track-known.is-bright polyline {
+  stroke: rgba(255, 179, 92, 0.8);
+}
+
+.frame-annotations .track-known.is-highlight polyline {
+  stroke: #ffffff;
+  stroke-width: calc(0.8px * var(--k, 1));
+}
+
+.frame-annotations .arrow line {
+  stroke-width: calc(0.6px * var(--k, 1));
+  stroke-linecap: round;
+}
+
+.frame-annotations .arrow-target line {
+  stroke: var(--pale);
+}
+
+.frame-annotations .arrow-target polygon {
+  fill: var(--pale);
+}
+
+.frame-annotations .arrow-known line {
+  stroke: #ffb35c;
+}
+
+.frame-annotations .arrow-known polygon {
+  fill: #ffb35c;
+}
+
+.frame-annotations .arrow {
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
+/* ---------- Timeline (components/Timeline.jsx) ---------- */
+
+.timeline {
+  display: grid;
+  gap: 6px;
+}
+
+.timeline-passes {
+  display: flex;
+  gap: 4px;
+}
+
+.timeline-pass {
+  flex-basis: 0;
+  min-width: 52px;
+  display: grid;
+  gap: 1px;
+  padding: 5px 8px;
+  text-align: left;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(0, 29, 22, 0.4);
+  color: var(--muted);
+  font: 500 11px/1.25 var(--font-text);
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    border-color 160ms var(--ease),
+    background-color 160ms var(--ease);
+}
+
+.timeline-pass:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.timeline-pass[aria-current="true"] {
+  border-color: var(--lime);
+  background: rgba(161, 205, 63, 0.12);
+  color: var(--pale);
+}
+
+.timeline-pass:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.timeline-pass-name {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.timeline-pass-span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-track {
+  position: relative;
+  padding-top: 10px;
+}
+
+.timeline-ticks {
+  display: flex;
+  gap: 4px;
+  height: 8px;
+  pointer-events: none;
+}
+
+.timeline-segment {
+  flex-basis: 0;
+  display: flex;
+  gap: 1px;
+  align-items: stretch;
+  min-width: 52px;
+}
+
+.tick {
+  flex: 1 1 0;
+  min-width: 1px;
+  border-radius: 1px;
+  background: rgba(204, 229, 143, 0.12);
+  transition: background-color 300ms var(--ease);
+}
+
+.tick.is-loading {
+  background: rgba(204, 229, 143, 0.28);
+}
+
+.tick.is-ready {
+  background: rgba(161, 205, 63, 0.55);
+}
+
+.tick.is-error {
+  background: rgba(224, 122, 154, 0.55);
+}
+
+.tick.is-current {
+  background: var(--pale);
+  box-shadow: 0 0 6px var(--glow);
+}
+
+.timeline input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--lime) var(--fill, 0%), rgba(204, 229, 143, 0.18) var(--fill, 0%));
+  cursor: pointer;
+  margin: 8px 0 4px;
+}
+
+.timeline input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--pale);
+  border: 3px solid var(--forest);
+  box-shadow: 0 0 0 1px var(--lime);
+  transition:
+    transform 160ms var(--ease),
+    box-shadow 200ms var(--ease);
+}
+
+.timeline input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pale);
+  border: 3px solid var(--forest);
+  box-shadow: 0 0 0 1px var(--lime);
+}
+
+.timeline input[type="range"]:hover::-webkit-slider-thumb,
+.timeline input[type="range"]:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.15);
+  box-shadow:
+    0 0 0 1px var(--lime),
+    0 0 14px var(--glow);
+}
+
+.timeline input[type="range"]:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 4px;
+}
+
+.timeline-buffer {
+  margin: 0;
+  font-size: 11px;
+}
+
+/* ---------- Player options ---------- */
+
+.view-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.view-switch-row .view-switch {
+  flex: 1;
+}
+
+.compare-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-controls .compare-mode {
+  margin-left: 0;
+}
+
+.option-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.view-options .option-group .speed {
+  margin-left: 0;
+}
+
+.cmap-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: middle;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+.align-note {
+  margin: -4px 0 0;
+}
+
+/* ---------- Moving through this view (components/MoversPanel.jsx) ---------- */
+
+.movers-panel {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: rgba(0, 29, 22, 0.35);
+}
+
+.movers-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.movers-head h3 {
+  margin: 0;
+}
+
+.movers-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(204, 229, 143, 0.12);
+  overflow: hidden;
+}
+
+.movers-progress span {
+  display: block;
+  height: 100%;
+  background: var(--lime);
+  transition: width 300ms var(--ease);
+}
+
+.movers-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.movers-list li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.movers-list li.is-highlight {
+  background: rgba(255, 179, 92, 0.1);
+}
+
+.movers-panel p {
+  margin: 0;
+}
+
+/* ---------- Tooltips (components/InfoTip.jsx) ---------- */
+
+.infotip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.infotip-btn {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: help;
+}
+
+.infotip-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.infotip-btn:hover,
+.infotip-btn[aria-expanded="true"] {
+  color: var(--lime);
+}
+
+.infotip-btn:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+
+.infotip-bubble {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -8px;
+  z-index: 40;
+  width: max-content;
+  max-width: min(320px, 78vw);
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: rgba(0, 29, 22, 0.97);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.9);
+  color: var(--text);
+  font: 400 13px/1.45 var(--font-text);
+  text-transform: none;
+  letter-spacing: normal;
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 -4px;
+  transition:
+    opacity 160ms var(--ease),
+    translate 160ms var(--ease),
+    visibility 0s linear 160ms;
+}
+
+.infotip-end .infotip-bubble {
+  left: auto;
+  right: -8px;
+}
+
+.infotip-bubble[data-open] {
+  visibility: visible;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 160ms var(--ease),
+    translate 160ms var(--ease);
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* ---------- Wavelength picker (components/WavelengthPicker.jsx) ---------- */
+
+.wl-picker {
+  display: grid;
+  gap: 8px;
+  padding: 0 0 16px;
+  margin: -6px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.wl-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.wl-value {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--pale);
+}
+
+.wl-track {
+  position: relative;
+  display: grid;
+  gap: 4px;
+}
+
+.wl-strip {
+  display: flex;
+  height: 22px;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.wl-band {
+  display: grid;
+  place-items: center;
+  font: 700 10px var(--font-text);
+  color: rgba(0, 0, 0, 0.72);
+  border-right: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.wl-band:last-child {
+  border-right: 0;
+}
+
+.wl-track::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: calc(var(--pos) * 0.985 + 0.75%);
+  width: 3px;
+  height: 28px;
+  translate: -50% 0;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.wl-track input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--lime);
+  cursor: pointer;
+}
+
+.wl-note {
+  margin: 0;
+}
+
+.wl-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  border: 1px solid var(--line-strong);
+  background: rgba(0, 29, 22, 0.45);
+  color: var(--text);
+  font: 500 12px var(--font-text);
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--lime);
+}
+
+.chip[aria-pressed="true"] {
+  background: rgba(161, 205, 63, 0.18);
+  border-color: var(--lime);
+  color: var(--pale);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.wl-gap {
+  margin: 0 0 6px;
+}
+
+.band-strip-wanted {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  translate: -1px 0;
+  background: repeating-linear-gradient(to bottom, #fff 0 2px, transparent 2px 4px);
+}
+
+/* ---------- Band legend (components/BandLegend.jsx) ---------- */
+
+.legend-details {
+  margin: -6px 0 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.legend-details > summary {
+  cursor: pointer;
+  color: var(--pale);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.legend-details[open] > summary {
+  margin-bottom: 10px;
+}
+
+.band-legend {
+  display: grid;
+  gap: 4px;
+}
+
+.band-legend-chart {
+  width: 100%;
+  height: 64px;
+  display: block;
+}
+
+.band-legend .legend-channel {
+  stroke: rgba(233, 242, 228, 0.45);
+  stroke-width: 0.12;
+}
+
+.band-legend .legend-feature {
+  stroke: #fff;
+  stroke-width: 0.25;
+}
+
+.band-legend .legend-current {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.35;
+}
+
+.band-legend-labels,
+.band-legend-axis {
+  position: relative;
+  height: 16px;
+}
+
+.band-legend-labels span,
+.band-legend-axis span {
+  position: absolute;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+.band-legend-labels span {
+  font: 600 11px var(--font-text);
+  color: var(--pale);
+}
+
+.band-legend-labels .legend-band-label::before {
+  content: "B";
+  opacity: 0.7;
+}
+
+.band-legend p {
+  margin: 6px 0 0;
+}
+
+.band-legend-features {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.band-legend-features li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+
+.band-legend-features li > .muted {
+  grid-column: 2;
+}
+
+.band-legend-features .link-button,
+.band-legend-features strong {
+  justify-self: start;
+  text-align: left;
+}
+
+.band-legend-features li > .legend-swatch {
+  align-self: center;
+}
+
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.band-legend.is-compact .band-legend-chart {
+  height: 46px;
+}
+
+/* ---------- Welcome dialog (components/Welcome.jsx) ---------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 12, 9, 0.66);
+  backdrop-filter: blur(3px);
+  animation: fade-in 220ms var(--ease) both;
+}
+
+.modal {
+  width: min(620px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 26px 28px 22px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(17, 125, 86, 0.22), transparent 60%),
+    var(--forest-deep);
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.95);
+  animation: rise 320ms var(--ease) both;
+}
+
+.modal h2 {
+  margin: 4px 0 8px;
+  font-size: clamp(26px, 4vw, 34px);
+}
+
+.welcome-steps {
+  list-style: none;
+  margin: 18px 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.welcome-steps li {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 12px;
+  align-items: start;
+}
+
+.welcome-steps h3 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  color: var(--pale);
+}
+
+.welcome-steps p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.welcome-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(161, 205, 63, 0.12);
+  border: 1px solid var(--line-strong);
+}
+
+.welcome-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--lime);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.modal .button-row {
+  margin-top: 16px;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .modal {
+    padding: 20px 18px 18px;
+  }
+
+  .timeline-pass-span {
+    display: none;
+  }
+
+  .zoom-controls {
+    bottom: 40px;
+    right: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .modal {
+    animation: none;
+  }
+
+  .infotip-bubble,
+  .tick,
+  .movers-progress span {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .tick.is-ready,
+  .tick.is-current {
+    background: Highlight;
+  }
+
+  .infotip-bubble {
+    border: 1px solid CanvasText;
   }
 }

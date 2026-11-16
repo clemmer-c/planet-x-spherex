@@ -13,20 +13,36 @@ const CHANNEL_KEYS = ["readout.red", "readout.green", "readout.blue"];
 // kind   "grey" or "color" (the renderer key)
 // band   the band shown (grey only)
 // info   { status: "loading" | "ready" | "error", data } from renderer.info
-export default function SpectralReadout({ kind, band, info }) {
+// wanted  the wavelength channel picked (lib/channels.js channelInfo), when the 102-channel picker
+//         is on: the readout then says how close this image came to it
+// frame   the frame on screen (its est_um is the estimate used to choose it)
+export default function SpectralReadout({ kind, band, info, wanted, frame }) {
   if (kind === "color") return <ColorReadout info={info} />;
-  return <GreyReadout band={band} info={info} />;
+  return <GreyReadout band={band} info={info} wanted={wanted} frame={frame} />;
 }
 
-function GreyReadout({ band, info }) {
+function GreyReadout({ band, info, wanted, frame }) {
   const { t } = useI18n();
   const range = BAND_RANGES[band];
   const wave = info?.data?.wavelength_um;
   const width = info?.data?.bandwidth_um;
   const where = positionInBand(band, wave);
+  const seen = wave ?? frame?.est_um ?? null;
+  const gap = wanted && seen != null ? ((seen - wanted.um) / wanted.um) * 100 : null;
+  const wantedWhere = wanted ? positionInBand(band, wanted.um) : null;
 
   return (
     <div className="spectral-readout">
+      {wanted && (
+        <p className="wl-gap small">
+          {t("wl.asked", { ch: wanted.channel, um: formatMicrons(wanted.um) })}{" "}
+          {gap != null &&
+            (Math.abs(gap) < 0.5
+              ? t("wl.spotOn", { um: formatMicrons(seen) })
+              : t("wl.gap", { um: formatMicrons(seen), pct: Math.abs(gap).toFixed(1), dir: gap > 0 ? t("wl.longer") : t("wl.shorter") }))}
+          {wave == null && seen != null && <span className="muted"> {t("wl.estimated")}</span>}
+        </p>
+      )}
       <div className="spectral-line">
         <span className="field-label">{t("readout.wavelengthHere")}</span>
         <span className="spectral-value">
@@ -46,6 +62,7 @@ function GreyReadout({ band, info }) {
         <div className="band-strip" aria-hidden="true">
           <span className="band-strip-end">{range[0].toFixed(2)}</span>
           <span className="band-strip-bar">
+            {wantedWhere != null && <span className="band-strip-wanted" style={{ left: `${wantedWhere * 100}%` }} />}
             {where != null && <span className="band-strip-marker" style={{ left: `${where * 100}%` }} />}
           </span>
           <span className="band-strip-end">{range[1].toFixed(2)} µm</span>

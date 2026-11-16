@@ -91,3 +91,31 @@ class FootprintTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MergeReleasesTest(unittest.TestCase):
+    """IRSA serves the same exposure in more than one release (QR2 -> DR1 / QR3, Nov 2026)."""
+
+    def frame(self, release, version, day, exposure="0001_1", mjd=60800.0):
+        url = (
+            f"https://irsa.ipac.caltech.edu/ibe/data/spherex/{release}/level2/2025W19_2B/l2b-v{version}-2026-{day}/3/"
+            f"level2_2025W19_2B_{exposure}D3_spx_l2b-v{version}-2026-{day}.fits"
+        )
+        return {"obs_id": f"{release}-{exposure}", "access_url": url, "mjd_start": mjd}
+
+    def test_keeps_one_copy_with_the_newest_processing(self):
+        from app.services.sia import exposure_key, merge_releases
+
+        dr1 = self.frame("dr1", 27, "225")
+        qr3 = self.frame("qr3", 27, "268")
+        other = self.frame("qr3", 27, "268", exposure="0002_1", mjd=60801.0)
+        merged = merge_releases([dr1], [qr3, other])
+        self.assertEqual([f["obs_id"] for f in merged], ["qr3-0001_1", "qr3-0002_1"])
+        self.assertEqual(exposure_key(dr1["access_url"]), exposure_key(qr3["access_url"]))
+        older_pipeline = self.frame("qr3", 20, "300")
+        self.assertEqual(merge_releases([dr1], [older_pipeline])[0]["obs_id"], "dr1-0001_1")
+
+    def test_default_collections_are_the_current_releases(self):
+        from app.config import settings
+
+        self.assertEqual(settings.sia_collections, ["spherex_dr1", "spherex_qr3"])

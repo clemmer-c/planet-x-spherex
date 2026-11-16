@@ -2,6 +2,7 @@
 //
 //   ?mode=spot&ra=269.44628&dec=4.7682&label=Barnard%27s+Star&spot=barnard&band=3&group=period
 //    &fov=0.25&frame=2025W33_2C_0321_1&view=changes&lang=es
+//   ?band=wl&ch=40&cmap=inferno&align=0     (102-channel picker, colour map, alignment off)
 //   ?mode=object&obj=3I&featured=3i-atlas&oview=fixed&at=2025-12-14T17:26:00Z&band=3&frame=...
 //
 // Each part of the page writes only its own keys (writeUrl), with history.replaceState, so the
@@ -9,9 +10,11 @@
 // target, band, group and field; the explorers the object and view; the player the frame and view
 // (each once, with takeInitial, so later clicks aren't overridden).
 
-const NUMBERS = new Set(["ra", "dec", "fov", "naif"]);
+const NUMBERS = new Set(["ra", "dec", "fov", "naif", "ch"]);
 const ENUMS = {
   mode: ["spot", "object", "log", "methods", "about"],
+  cmap: ["grey", "inferno"],
+  align: ["0", "1"],
   group: ["period", "pass", "all"],
   view: ["picture", "changes", "compare"],
   oview: ["follow", "fixed"],
@@ -27,7 +30,7 @@ export function parseState(search) {
       const n = Number(value);
       if (Number.isFinite(n)) out[key] = n;
     } else if (key === "band") {
-      if (value === "color") out.band = "color";
+      if (value === "color" || value === "wl") out.band = value;
       else if (/^[1-6]$/.test(value)) out.band = Number(value);
     } else if (ENUMS[key]) {
       if (ENUMS[key].includes(value)) out[key] = value;
@@ -37,6 +40,7 @@ export function parseState(search) {
   }
   if (out.ra != null && (out.ra < 0 || out.ra >= 360)) delete out.ra;
   if (out.dec != null && (out.dec < -90 || out.dec > 90)) delete out.dec;
+  if (out.ch != null && !(Number.isInteger(out.ch) && out.ch >= 1 && out.ch <= 102)) delete out.ch;
   return out;
 }
 

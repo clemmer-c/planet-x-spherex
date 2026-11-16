@@ -154,6 +154,11 @@ def _vmag(value: str | None) -> float | None:
     return None if mag is None or mag >= 90 else mag
 
 
+def _corners(row: dict) -> list[list[float]] | None:
+    corners = [[_f(row.get(f"ra{i}")), _f(row.get(f"dec{i}"))] for i in range(1, 5)]
+    return corners if all(c[0] is not None and c[1] is not None for c in corners) else None
+
+
 def parse_most_response(text: str, band: int | None = None) -> tuple[dict, list[dict]]:
     """Turn a MOST response into (object info, frames). Raises MostError for error responses.
 
@@ -198,6 +203,9 @@ def parse_most_response(text: str, band: int | None = None) -> tuple[dict, list[
                 "earth_distance_au": _f(row.get("geo_dist")),
                 "phase_angle_deg": _f(row.get("phase")),
                 "predicted_vmag": _vmag(row.get("vmag")),
+                # The image's four corners, like SIA's footprint (services/sia.py): the frontend
+                # uses them to work out which wavelength the object fell on (lib/spectrum.js).
+                "footprint": _corners(row),
             }
         )
     frames.sort(key=lambda f: (f["mjd_start"] is None, f["mjd_start"] or 0, f["obs_id"]))

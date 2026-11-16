@@ -62,12 +62,23 @@ export function fetchFrameInfo(frame, { ra, dec, size }, { signal } = {}) {
   return getJson("/api/frame-info", params, signal);
 }
 
-export function cutoutUrl(frame, { ra, dec, size, stretch = "asinh", vmin, vmax, subtractZodi = true }) {
+// alignTo: access_url of the sequence's reference frame. The server lines this frame up with it
+// to a fraction of a pixel using the stars (backend services/align.py).
+export function cutoutUrl(frame, { ra, dec, size, stretch = "asinh", vmin, vmax, subtractZodi = true, alignTo }) {
   const params = new URLSearchParams({ url: frame.access_url, ra, dec, stretch, subtract_zodi: subtractZodi });
   if (size) params.set("size", size);
   if (vmin != null) params.set("vmin", vmin);
   if (vmax != null) params.set("vmax", vmax);
+  if (alignTo && alignTo !== frame.access_url) params.set("align_to", alignTo);
   return `${API_BASE}/api/cutout.png?${params}`;
+}
+
+// How far this frame was nudged to line up with the reference frame.
+// -> { dx_px, dy_px, arcsec, quality, ok, applied, reference }
+export function fetchAlign(frame, alignTo, { ra, dec, size }, { signal } = {}) {
+  const params = new URLSearchParams({ url: frame.access_url, align_to: alignTo, ra, dec });
+  if (size) params.set("size", size);
+  return getJson("/api/align", params, signal);
 }
 
 // ---- Colour: three SPHEREx bands in the red, green and blue channels ----
@@ -94,9 +105,12 @@ export function fetchColorInfo(frame, center, { signal } = {}) {
   return getJson("/api/color/info", colorParams(frame, center), signal);
 }
 
-export function colorUrl(frame, { stretch = "asinh", channels, ...center }) {
+// alignMjd: date of the sequence's reference frame, so the server holds the stars still between
+// colour frames (and it always lines the three channels up with each other).
+export function colorUrl(frame, { stretch = "asinh", channels, alignMjd, ...center }) {
   const params = colorParams(frame, center);
   params.set("stretch", stretch);
+  if (alignMjd != null && alignMjd !== frame.mjd_start) params.set("align_mjd", alignMjd);
   if (channels?.length === 3) {
     params.set("vmin", channels.map((c) => c.vmin).join(","));
     params.set("vmax", channels.map((c) => c.vmax).join(","));

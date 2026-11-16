@@ -69,6 +69,20 @@ async def health():
     return {"status": "ok"}
 
 
+@app.get("/api/stats")
+async def stats(request: Request):
+    """How the server's caches are doing (for checking performance after a deploy)."""
+    state = request.app.state
+    pngs = state.pngs.stats() if hasattr(state, "pngs") else {}
+    arrays = getattr(state, "arrays", None)
+    return {
+        "pictures_in_memory": pngs,
+        "arrays_in_memory": {"items": len(arrays.items), "bytes": arrays.size} if arrays else {},
+        "downloads_in_flight": len(getattr(state, "inflight", {})),
+        "disk_cache_bytes": state.cache.size_bytes,
+    }
+
+
 @app.get("/api/prewarm")
 async def prewarm_status(request: Request):
     """Whether the featured objects are cached yet (see services/prewarm.py). For checking a deploy."""

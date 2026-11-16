@@ -7,6 +7,11 @@ import ObjectExplorer from "./components/ObjectExplorer.jsx";
 import DiscoveryLog from "./components/DiscoveryLog.jsx";
 import Tour from "./components/Tour.jsx";
 import InfoPage from "./components/InfoPage.jsx";
+import InfoTip from "./components/InfoTip.jsx";
+import WavelengthPicker from "./components/WavelengthPicker.jsx";
+import BandLegend from "./components/BandLegend.jsx";
+import Welcome from "./components/Welcome.jsx";
+import { DEFAULT_CHANNEL, channelInfo, isChannel } from "./lib/channels.js";
 import { DEFAULT_FIELD_DEG, FIELD_SIZES } from "./api/client.js";
 import { bandRangeLabel } from "./lib/bands.js";
 import { initialState, openedWithState, takeInitial, writeUrl } from "./lib/urlState.js";
@@ -18,11 +23,29 @@ import { useI18n } from "./i18n/I18n.jsx";
 // list still comes from one band, and the backend finds the matching images in the other two.
 // A band is a range of wavelengths; each image shows one narrow slice of it, and the exact slice
 // is shown under the picture (components/SpectralReadout.jsx).
-const BANDS = ["color", 1, 2, 3, 4, 5, 6];
+// "wl" is the 102-channel picker: one exact wavelength, the nearest image per visit (lib/channels.js).
+const BANDS = ["color", "wl", 1, 2, 3, 4, 5, 6];
 const GROUPS = ["period", "pass", "all"];
 const SPOT_KEYS = { ra: null, dec: null, label: null, spot: null };
 const OBJECT_KEYS = { obj: null, naif: null, featured: null, oview: null, at: null };
 const VISITED_KEY = "spherex-visited";
+const WELCOMED_KEY = "spherex-welcomed";
+
+function welcomedBefore() {
+  try {
+    return Boolean(localStorage.getItem(WELCOMED_KEY));
+  } catch {
+    return true; // storage blocked: don't show the welcome on every visit
+  }
+}
+
+function rememberWelcome() {
+  try {
+    localStorage.setItem(WELCOMED_KEY, "1");
+  } catch {
+    /* fine */
+  }
+}
 
 function firstVisit() {
   try {
@@ -57,6 +80,8 @@ function bootState() {
     mode,
     target,
     band: s.band ?? (demo ? 3 : "color"),
+    channel: isChannel(s.ch) ? s.ch : DEFAULT_CHANNEL,
+    welcome: !linked && window.location.hash !== "#admin" && !welcomedBefore(),
     group: s.group ?? "period",
     fov: FIELD_SIZES.some((f) => f.value === s.fov) ? s.fov : DEFAULT_FIELD_DEG,
     demo,
@@ -72,6 +97,8 @@ export default function App() {
   const [aladin, setAladin] = useState(null);
   const [target, setTarget] = useState(boot.target);
   const [band, setBand] = useState(boot.band);
+  const [channel, setChannel] = useState(boot.channel);
+  const [welcome, setWelcome] = useState(boot.welcome);
   const [group, setGroup] = useState(boot.group);
   const [skyOverlay, setSkyOverlay] = useState(null);
   const [footprints, setFootprints] = useState([]);
@@ -113,15 +140,16 @@ export default function App() {
   }, [mode, target]);
   useEffect(() => {
     if (mode !== "spot" && mode !== "object") {
-      writeUrl({ band: null, group: null, fov: null });
+      writeUrl({ band: null, ch: null, group: null, fov: null });
       return;
     }
     writeUrl({
       band: band === "color" ? null : band,
+      ch: band === "wl" ? channel : null,
       group: group === "period" ? null : group,
       fov: fieldDeg === DEFAULT_FIELD_DEG ? null : fieldDeg,
     });
-  }, [mode, band, group, fieldDeg]);
+  }, [mode, band, channel, group, fieldDeg]);
   useEffect(() => {
     if (mode !== "spot") return;
     writeUrl({
@@ -170,6 +198,16 @@ export default function App() {
   function changeMode(next) {
     setMode(next);
     if (next !== "object") setDemo(false);
+  }
+
+  function closeWelcome() {
+    rememberWelcome();
+    setWelcome(false);
+  }
+
+  function pickChannel(ch) {
+    setChannel(ch);
+    setBand("wl");
   }
 
   function openPage(page) {
@@ -306,38 +344,70 @@ export default function App() {
 
           <section className="card panel reveal" style={{ "--delay": "160ms" }} ref={panelRef} data-tour="player">
             {mode === "log" && <DiscoveryLog highlightId={highlightFlag} onOpen={openFlag} />}
-            <div className="controls" hidden={mode === "log"}>
-              <label className="field field-wide">
-                <span className="field-label">{t("controls.showIn")}</span>
-                <select value={band} onChange={(e) => setBand(e.target.value === "color" ? "color" : Number(e.target.value))}>
+            <div className="controls" hidden={mode === "log"} data-tour="controls">
+              <div className="field field-wide">
+                <span className="field-label-row">
+                  <label className="field-label" htmlFor="band-select">
+                    {t("controls.showIn")}
+                  </label>
+                  <InfoTip label={t("controls.showInInfoLabel")}>{t("controls.showInInfo")}</InfoTip>
+                </span>
+                <select
+                  id="band-select"
+                  value={band}
+                  onChange={(e) => setBand(e.target.value === "color" || e.target.value === "wl" ? e.target.value : Number(e.target.value))}
+                >
                   {BANDS.map((b) => (
                     <option key={b} value={b}>
-                      {b === "color" ? t("controls.colour") : t("controls.band", { band: b, range: bandRangeLabel(b) })}
+                      {b === "color"
+                        ? t("controls.colour")
+                        : b === "wl"
+                          ? t("controls.wavelength", { um: channelInfo(channel).um.toFixed(2) })
+                          : t("controls.band", { band: b, range: bandRangeLabel(b) })}
                     </option>
                   ))}
                 </select>
-              </label>
-              <label className="field">
-                <span className="field-label">{t("controls.images")}</span>
-                <select value={group} onChange={(e) => setGroup(e.target.value)}>
+              </div>
+              <div className="field">
+                <span className="field-label-row">
+                  <label className="field-label" htmlFor="group-select">
+                    {t("controls.images")}
+                  </label>
+                  <InfoTip label={t("controls.imagesInfoLabel")}>{t("controls.imagesInfo")}</InfoTip>
+                </span>
+                <select id="group-select" value={group} onChange={(e) => setGroup(e.target.value)}>
                   {GROUPS.map((g) => (
                     <option key={g} value={g}>
                       {t(`controls.group.${g}`)}
                     </option>
                   ))}
                 </select>
-              </label>
-              <label className="field">
-                <span className="field-label">{t("controls.fov")}</span>
-                <select value={fieldDeg} onChange={(e) => setFieldDeg(Number(e.target.value))}>
+              </div>
+              <div className="field">
+                <span className="field-label-row">
+                  <label className="field-label" htmlFor="fov-select">
+                    {t("controls.fov")}
+                  </label>
+                  <InfoTip label={t("controls.fovInfoLabel")} align="end">
+                    {t("controls.fovInfo")}
+                  </InfoTip>
+                </span>
+                <select id="fov-select" value={fieldDeg} onChange={(e) => setFieldDeg(Number(e.target.value))}>
                   {FIELD_SIZES.map((f) => (
                     <option key={f.value} value={f.value}>
                       {t(`controls.fov.${f.value}`)}
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
             </div>
+            {mode !== "log" && band === "wl" && <WavelengthPicker channel={channel} onChange={setChannel} />}
+            {mode !== "log" && (
+              <details className="legend-details">
+                <summary>{t("legend.summary")}</summary>
+                <BandLegend onPick={pickChannel} channel={band === "wl" ? channel : null} />
+              </details>
+            )}
 
             {/* Both stay mounted so switching modes doesn't lose your place. */}
             <div hidden={mode !== "spot"}>
@@ -347,6 +417,7 @@ export default function App() {
                 aladin={aladin}
                 band={band}
                 setBand={setBand}
+                channel={channel}
                 group={group}
                 size={fieldDeg}
                 onFootprints={mode === "spot" ? setFootprints : undefined}
@@ -359,6 +430,7 @@ export default function App() {
               <ObjectExplorer
                 band={band}
                 setBand={setBand}
+                channel={channel}
                 group={group}
                 size={fieldDeg}
                 onSkyChange={setSkyOverlay}
@@ -387,11 +459,23 @@ export default function App() {
             <button type="button" className="link-button" onClick={() => setTour(true)}>
               {t("app.tour")}
             </button>
+            <button type="button" className="link-button" onClick={() => setWelcome(true)}>
+              {t("footer.welcome")}
+            </button>
           </nav>
           <p>{t("footer.credit")}</p>
           <p>{t("footer.challenge")}</p>
         </footer>
       </div>
+      {welcome && !tour && (
+        <Welcome
+          onClose={closeWelcome}
+          onTour={() => {
+            closeWelcome();
+            setTour(true);
+          }}
+        />
+      )}
       {tour && (
         <Tour
           onClose={() => setTour(false)}

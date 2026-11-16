@@ -139,8 +139,11 @@ class ApiTest(unittest.TestCase):
         params = {"ra": 127.694, "dec": -39.178, "mjd": 60811.6, "bands": "5,1,6"}
         self.client.get("/api/color.png", params=params)
         self.client.get("/api/color.png", params={**params, "mjd": 60812.0})
+        from app.config import settings
+
         sia_calls = [u for u in self.irsa.calls if u.endswith("/SIA")]
-        self.assertEqual(len(sia_calls), 1, "the six-band image list is fetched once and cached")
+        # One search per release (DR1, QR3), then cached.
+        self.assertEqual(len(sia_calls), len(settings.sia_collections), "the six-band image list is fetched once and cached")
 
     def test_most_timeout_is_explained(self):
         import httpx

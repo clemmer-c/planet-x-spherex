@@ -1,46 +1,72 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import TimeSlider from "./TimeSlider.jsx";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import SkyCanvas from "./SkyCanvas.jsx";
+import Timeline from "./Timeline.jsx";
 import FrameOverlay from "./FrameOverlay.jsx";
 import FrameAnnotations from "./FrameAnnotations.jsx";
 import SpectralReadout from "./SpectralReadout.jsx";
 import SearchProgress from "./SearchProgress.jsx";
 import ChangesPanel from "./ChangesPanel.jsx";
 import KnownObjectsPanel from "./KnownObjectsPanel.jsx";
+import MoversPanel from "./MoversPanel.jsx";
 import FlagPanel from "./FlagPanel.jsx";
 import LightCurve from "./LightCurve.jsx";
 import Spectrum from "./Spectrum.jsx";
 import ShareBar from "./ShareBar.jsx";
+import InfoTip from "./InfoTip.jsx";
 import { greyRenderer } from "../lib/renderers.js";
 import { DEFAULT_FIELD_DEG, diffUrl, fetchChanges, fetchKnown, fetchReference } from "../api/client.js";
+import * as frameCache from "../lib/frameCache.js";
+import { COLORMAPS, colormapGradient, isColormap } from "../lib/colormaps.js";
+import { HOME } from "../lib/viewport.js";
+import { pixelsAcross } from "../lib/scalebar.js";
 import { addMark, frameKey, makeMark } from "../lib/flags.js";
 import { projectToImage, unprojectFromImage } from "../lib/tracking.js";
-import { describeShift } from "../lib/motion.js";
-import { writeUrl } from "../lib/urlState.js";
+import { collectMovers, describeShift, headingArrow, sampleIndexes } from "../lib/motion.js";
+import { initialState, writeUrl } from "../lib/urlState.js";
 import { useI18n } from "../i18n/I18n.jsx";
 import { formatSpan } from "../i18n/core.js";
 
-const PRELOAD_AHEAD = 3;
 const VIEWS = ["picture", "changes", "compare"];
 const SPEEDS = [
   [1500, "slow"],
   [700, "normal"],
   [300, "fast"],
 ];
+// Blink speeds stay at or under 2.5 changes a second (photosensitivity guidance is 3 flashes).
+const BLINK_SPEEDS = [
+  [1000, "slow"],
+  [600, "normal"],
+  [400, "fast"],
+];
+// Sequences up to this long are fetched whole in the background; longer ones a window around
+// the frame on screen.
+const FULL_PRELOAD = 120;
+const PRELOAD_WINDOW = 24;
+// Frames sampled for "Moving through this view" (known asteroids and comets along the sequence).
+const MOVER_SAMPLES = 8;
+const SETTLE_MS = 220;
 
 // Keys typed into a text box, a menu or a slider are theirs, not ours.
 function typingInto(el) {
   if (!el) return false;
   const tag = el.tagName;
-  if (tag === "INPUT") return !["checkbox", "button", "submit", "reset"].includes(el.type);
+  if (tag === "INPUT") return !["checkbox", "button", "submit", "reset", "radio"].includes(el.type);
   return tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
 }
 
-// Blink comparator: shows one SPHEREx cutout at a time and can play through them.
+const startingColormap = isColormap(initialState().cmap) ? initialState().cmap : "grey";
+const startingAlign = initialState().align !== "0";
+
+// The flipbook: one SPHEREx picture at a time, played as a time-lapse, with tools to compare.
 //
 // centerFor(frame) -> { ra, dec, size } where to center that frame's cutout, and how wide (degrees)
 // targetFor(frame) -> { ra, dec }       what's being looked at in that frame (brightness is measured
 //                                       there); defaults to the centre
 // markerFor(frame) -> { x, y }|null     where to draw a ring, as fractions of the image (0.5 = middle)
+// alignable                             every frame shows the same patch of sky, so frames can be
+//                                       lined up with each other on the stars and known asteroids
+//                                       tracked across them (spot mode, an object's fixed view)
+// wanted                                the wavelength channel asked for (lib/channels.js), if any
 // initialIndex                          frame to show first when `frames` changes
 // initialView                           "picture" (default), "changes" or "compare"
 // changesAvailable                      { ok, reason }: "What changed" needs a fixed patch of sky
@@ -60,12 +86,16 @@ function typingInto(el) {
 //                                       demo shows it in the banner at the top of the page)
 //
 // All frames share one brightness scale (measured on the first frame that works), so any
-// change you see between frames is in the sky, not in the display settings.
+// change you see between frames is in the sky, not in the display settings. Pictures are
+// downloaded and decoded ahead of time (lib/frameCache.js) and drawn on a canvas
+// (components/SkyCanvas.jsx), so stepping, scrubbing and playback don't wait on the network.
 export default function FramePlayer({
   frames,
   centerFor,
   targetFor,
   markerFor,
+  alignable = false,
+  wanted = null,
   initialIndex = 0,
   initialView = "picture",
   changesAvailable = { ok: true },
@@ -86,14 +116,13 @@ export default function FramePlayer({
 }) {
   const { t, dateFmt } = useI18n();
   const rootRef = useRef(null);
+  const owner = useRef(Symbol("player")).current;
   const [index, setIndex] = useState(0);
+  const [settled, setSettled] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [intervalMs, setIntervalMs] = useState(700);
   const [scale, setScale] = useState({ status: "loading", settings: null });
-  const [statusByUrl, setStatusByUrl] = useState({}); // image URL -> "loaded" | "error"
-  const statusRef = useRef(statusByUrl);
-  statusRef.current = statusByUrl;
-  const lastShownRef = useRef(null);
+  const cacheVersion = useSyncExternalStore(frameCache.subscribe, frameCache.getVersion, frameCache.getVersion);
   const centerRef = useRef(centerFor);
   centerRef.current = centerFor;
   const targetRef = useRef(targetFor);
@@ -103,6 +132,9 @@ export default function FramePlayer({
   // Crisp true pixels (default) or smoothed for display. Smoothing hides SPHEREx's real
   // resolution, so it's opt-in and labelled as display only.
   const [smooth, setSmooth] = useState(false);
+  const [colormap, setColormap] = useState(startingColormap);
+  const [align, setAlign] = useState(startingAlign);
+  const [zoom, setZoom] = useState(HOME);
   // What each frame measured (wavelength, and for colour each band's date): index -> { status, data }
   const [infos, setInfos] = useState({});
   const [view, setView] = useState(changesAvailable.ok && VIEWS.includes(initialView) ? initialView : "picture");
@@ -113,11 +145,18 @@ export default function FramePlayer({
   const [known, setKnown] = useState({});
   const [changes, setChanges] = useState({});
   const [showKnown, setShowKnown] = useState(true);
+  const [showMotion, setShowMotion] = useState(true);
   const [showAllSpots, setShowAllSpots] = useState(false);
   const [compareIndex, setCompareIndex] = useState(null);
+  const [compareMode, setCompareMode] = useState("blink");
+  const [blinking, setBlinking] = useState(true);
+  const [blinkMs, setBlinkMs] = useState(600);
+  const [blinkOther, setBlinkOther] = useState(false);
   const [split, setSplit] = useState(50);
   const [flagging, setFlagging] = useState(false);
   const [marks, setMarks] = useState([]);
+  const [scan, setScan] = useState({ status: "idle" });
+  const [highlight, setHighlight] = useState(null);
 
   // New frame list: go to the starting frame, then measure the shared scale.
   const startIndex = useMemo(() => {
@@ -129,8 +168,8 @@ export default function FramePlayer({
 
   useEffect(() => {
     setIndex(startIndex);
+    setSettled(startIndex);
     setPlaying(false);
-    setStatusByUrl({});
     setInfos({});
     setKnown({});
     setChanges({});
@@ -138,7 +177,9 @@ export default function FramePlayer({
     setCompareIndex(null);
     setMarks([]);
     setFlagging(false);
-    lastShownRef.current = null;
+    setZoom(HOME);
+    setScan({ status: "idle" });
+    setHighlight(null);
     if (!frames.length) return undefined;
     const controller = new AbortController();
     setScale({ status: "loading", settings: null });
@@ -166,6 +207,14 @@ export default function FramePlayer({
     if (!changesAvailable.ok && view === "changes") setView("picture");
   }, [changesAvailable.ok, view]);
 
+  // The frame "settles" once you stop on it for a moment; slower lookups (wavelength, known
+  // objects) wait for that, so scrubbing quickly through a sequence doesn't fire a request per frame.
+  useEffect(() => {
+    if (index === settled) return undefined;
+    const id = setTimeout(() => setSettled(index), SETTLE_MS);
+    return () => clearTimeout(id);
+  }, [index, settled]);
+
   // Tell the parent which frame is showing (the sky map and the fixed-sky view use it).
   const onIndexRef = useRef(onIndexChange);
   onIndexRef.current = onIndexChange;
@@ -173,9 +222,10 @@ export default function FramePlayer({
     if (frames[index]) onIndexRef.current?.(frames[index], index);
   }, [frames, index]);
 
+  const aligned = alignable && align && scale.status === "ready";
   const pictureUrls = useMemo(
-    () => frames.map((frame) => renderer.url(frame, centerRef.current(frame), scale.settings)),
-    [frames, renderer, scale.settings],
+    () => frames.map((frame) => renderer.url(frame, centerRef.current(frame), scale.settings, { align: aligned })),
+    [frames, renderer, scale.settings, aligned],
   );
   const diffUrls = useMemo(
     () =>
@@ -206,29 +256,35 @@ export default function FramePlayer({
   }, [view, reference.status, frames, band]);
   useEffect(() => () => referenceRequest.current?.abort(), [frames]);
 
-  const markStatus = (url, status) => setStatusByUrl((s) => (s[url] === status ? s : { ...s, [url]: status }));
+  const cmpIndex = compareIndex ?? (index === 0 ? frames.length - 1 : 0);
 
-  // Preload the next few frames so playback doesn't stall.
+  // Download the sequence in the background, nearest frames first (lib/frameCache.js).
   useEffect(() => {
     if (!ready || !urls) return;
-    for (let step = 1; step <= PRELOAD_AHEAD && step < frames.length; step += 1) {
-      const url = urls[(index + step) % frames.length];
-      if (statusRef.current[url]) continue;
-      const img = new Image();
-      img.onload = () => markStatus(url, "loaded");
-      img.onerror = () => markStatus(url, "error");
-      img.src = url;
-    }
-  }, [index, urls, ready, frames.length]);
+    const fit = frameCache.framesThatFit(pixelsAcross(centerRef.current(frames[0])?.size ?? DEFAULT_FIELD_DEG));
+    const limit = Math.min(fit, frames.length <= FULL_PRELOAD ? frames.length : PRELOAD_WINDOW);
+    frameCache.want(owner, urls, index, limit);
+    if (view === "compare" && pictureUrls[cmpIndex]) frameCache.load(pictureUrls[cmpIndex]);
+  }, [owner, urls, index, ready, frames.length, view, pictureUrls, cmpIndex]);
+  useEffect(() => () => frameCache.release(owner), [owner]);
+
+  const statuses = useMemo(
+    () => (urls && ready ? urls.map((u) => frameCache.statusOf(u)) : []),
+    // cacheVersion: re-read when pictures finish downloading
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [urls, ready, cacheVersion],
+  );
 
   const currentUrl = urls?.[index];
-  const loadedNow = currentUrl != null && statusByUrl[currentUrl] === "loaded";
+  const status = currentUrl ? frameCache.statusOf(currentUrl) : undefined;
+  const loadedNow = status === "ready";
   const key = frames[index] ? frameKey(frames[index]) : null;
+  const settledLoaded = settled === index && loadedNow;
 
   // Once a frame's picture has loaded (so its cutout is in the server cache), ask what it measured.
   // Not while playing: the readout only matters when you stop on a frame.
   useEffect(() => {
-    if (!loadedNow || playing || infos[index] || !frames[index]) return undefined;
+    if (!settledLoaded || playing || infos[index] || !frames[index]) return undefined;
     const controller = new AbortController();
     const frame = frames[index];
     setInfos((s) => ({ ...s, [index]: { status: "loading" } }));
@@ -246,11 +302,11 @@ export default function FramePlayer({
     return () => controller.abort();
     // infos is read only to skip frames already measured.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, loadedNow, playing, frames]);
+  }, [index, settledLoaded, playing, frames]);
 
   // Known objects (and, in "What changed", the leftover spots) for the frame on screen.
   useEffect(() => {
-    if (!loadedNow || playing || !key) return undefined;
+    if (!settledLoaded || playing || !key) return undefined;
     const frame = frames[index];
     const center = centerRef.current(frame);
     const controller = new AbortController();
@@ -284,7 +340,57 @@ export default function FramePlayer({
     return () => controller.abort();
     // changes/known are read only to skip frames already fetched.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadedNow, playing, key, view, reference, showKnown, frames, index]);
+  }, [settledLoaded, playing, key, view, reference, showKnown, frames, index]);
+
+  // "Moving through this view": for a fixed patch of sky, look up the known asteroids and comets
+  // in a handful of frames spread through the sequence, one at a time in the background, and join
+  // them up into tracks. Starts by itself once the first picture is on screen.
+  const knownRef = useRef(known);
+  knownRef.current = known;
+  const [scanArmed, setScanArmed] = useState(false);
+  useEffect(() => setScanArmed(false), [frames]);
+  useEffect(() => {
+    if (loadedNow && !scanArmed) setScanArmed(true);
+  }, [loadedNow, scanArmed]);
+  useEffect(() => {
+    if (!alignable || !showKnown || !scanArmed || frames.length < 2) return undefined;
+    const controller = new AbortController();
+    const picks = sampleIndexes(frames.length, MOVER_SAMPLES);
+    setScan({ status: "scanning", done: 0, total: picks.length });
+    (async () => {
+      let done = 0;
+      for (const i of picks) {
+        if (controller.signal.aborted) return;
+        const f = frames[i];
+        const k = frameKey(f);
+        if (knownRef.current[k]?.status !== "ready") {
+          try {
+            const data = await fetchKnown(f, centerRef.current(f), { signal: controller.signal });
+            setKnown((s) => (s[k]?.status === "ready" ? s : { ...s, [k]: { status: "ready", objects: data.objects } }));
+          } catch (err) {
+            if (err.name === "AbortError") return;
+          }
+        }
+        done += 1;
+        setScan({ status: "scanning", done, total: picks.length });
+      }
+      setScan({ status: "done", done, total: picks.length });
+    })();
+    return () => {
+      controller.abort();
+      setScan((s) => (s.status === "done" ? s : { status: "idle" }));
+    };
+  }, [alignable, showKnown, scanArmed, frames]);
+
+  const movers = useMemo(() => {
+    if (!alignable) return [];
+    const byIndex = {};
+    frames.forEach((f, i) => {
+      const k = known[frameKey(f)];
+      if (k?.status === "ready") byIndex[i] = k.objects;
+    });
+    return collectMovers(byIndex);
+  }, [alignable, frames, known]);
 
   // Playback: move to the next frame that has loaded, skipping frames that failed.
   useEffect(() => {
@@ -293,15 +399,26 @@ export default function FramePlayer({
       setIndex((current) => {
         for (let step = 1; step < frames.length; step += 1) {
           const i = (current + step) % frames.length;
-          const status = statusRef.current[urls[i]];
-          if (status === "error") continue;
-          return status === "loaded" ? i : current; // not loaded yet: wait a tick
+          const s = frameCache.statusOf(urls[i]);
+          if (s === "error") continue;
+          return s === "ready" ? i : current; // not loaded yet: wait a tick
         }
         return current;
       });
     }, intervalMs);
     return () => clearInterval(id);
   }, [playing, intervalMs, frames.length, urls]);
+
+  // Blink comparator: flip between the two chosen frames on its own.
+  const blinkActive = view === "compare" && compareMode === "blink" && blinking && frames.length > 1;
+  useEffect(() => {
+    if (!blinkActive) {
+      setBlinkOther(false);
+      return undefined;
+    }
+    const id = setInterval(() => setBlinkOther((b) => !b), blinkMs);
+    return () => clearInterval(id);
+  }, [blinkActive, blinkMs]);
 
   // The landing demo: start playing once the first picture is on screen; stop when it's switched off.
   const autoStarted = useRef(false);
@@ -334,33 +451,45 @@ export default function FramePlayer({
     onPlayingRef.current?.(playing);
   }, [playing]);
 
-  // Keep the frame and view in the address bar, so "Copy link" opens exactly this.
+  // Keep the frame, view and display choices in the address bar, so "Copy link" opens exactly this.
   useEffect(() => {
     if (!active || !frames[index]) return;
     writeUrl({ frame: frames[index].obs_id ?? null, view: view === "picture" ? null : view });
   }, [active, frames, index, view]);
+  useEffect(() => {
+    if (!active) return;
+    writeUrl({ cmap: colormap === "grey" ? null : colormap, align: align ? null : "0" });
+  }, [active, colormap, align]);
 
-  // Keyboard: left/right arrows step, space plays or pauses. Only for the player on screen, and
-  // not while typing or when a button has focus (space presses that button).
+  // Keyboard: left/right arrows step, space plays or pauses (or pauses the blink). Only for the
+  // player on screen, and not while typing or when a button has focus (space presses that button).
   const keyState = useRef({});
-  keyState.current = { frames, ready, view, flagging };
+  keyState.current = { frames, ready, view, compareMode };
   useEffect(() => {
     if (!active) return undefined;
     const onKey = (e) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || typingInto(e.target)) return;
       if (!rootRef.current || rootRef.current.offsetParent === null) return; // hidden
       if (document.querySelector("[data-modal-open]")) return;
-      const { frames: list, ready: ok, view: v } = keyState.current;
+      const { frames: list, ready: ok, view: v, compareMode: cm } = keyState.current;
       if (list.length < 2) return;
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !e.shiftKey) {
         e.preventDefault();
         setPlaying(false);
         const delta = e.key === "ArrowRight" ? 1 : -1;
         setIndex((i) => (i + delta + list.length) % list.length);
       } else if ((e.key === " " || e.key === "k") && !["BUTTON", "SUMMARY", "INPUT", "A"].includes(e.target.tagName)) {
-        if (!ok || v === "compare") return;
+        if (!ok) return;
         e.preventDefault();
-        setPlaying((p) => !p);
+        if (v === "compare") {
+          if (cm === "blink") setBlinking((b) => !b);
+        } else setPlaying((p) => !p);
+      } else if (e.key === "b" && ok) {
+        e.preventDefault();
+        setPlaying(false);
+        setView("compare");
+        setCompareMode("blink");
+        setBlinking(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -424,21 +553,26 @@ export default function FramePlayer({
       .join(" ");
   }, [view, changes, frames, index, t]);
 
+  const markAt = useCallback((f, point) => setMarks((m) => addMark(m, makeMark(f, point))), []);
+
   if (!frames.length) return null;
   const frame = frames[Math.min(index, frames.length - 1)];
   const center = centerFor(frame);
-  const status = currentUrl ? statusByUrl[currentUrl] : undefined;
   const marker = markerFor ? markerFor(frame) : null;
   const sizeDeg = center?.size ?? DEFAULT_FIELD_DEG;
   const shortDate = dateFmt({ year: "numeric", month: "short", day: "numeric" });
-  // While the next frame loads, keep the last one that loaded on screen underneath it, so stepping
-  // through frames never flashes to black.
-  if (status === "loaded") lastShownRef.current = currentUrl;
-  const under = lastShownRef.current;
-  const showUnder = under != null && under !== currentUrl && status !== "loaded";
-
-  const cmpIndex = compareIndex ?? (index === 0 ? frames.length - 1 : 0);
+  const timeFmt = dateFmt({ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   const cmpFrame = frames[cmpIndex];
+  const greyPicture = renderer.key !== "color" && view !== "changes";
+  const shownColormap = greyPicture ? colormap : "grey";
+
+  // The blink shows the other frame half the time; everything drawn on top follows it.
+  const showingOther = view === "compare" && compareMode === "blink" && blinkOther && cmpFrame;
+  const shownFrame = showingOther ? cmpFrame : frame;
+  const shownUrl = view === "compare" ? (showingOther ? pictureUrls[cmpIndex] : pictureUrls[index]) : currentUrl;
+  const shownCenter = centerFor(shownFrame);
+  const shownMarker = markerFor ? markerFor(shownFrame) : null;
+  const shownKey = frameKey(shownFrame);
 
   const frameChanges = view === "changes" ? changes[key] : null;
   const frameKnown =
@@ -446,30 +580,77 @@ export default function FramePlayer({
       ? frameChanges?.status === "ready"
         ? { status: "ready", objects: frameChanges.data.known }
         : frameChanges
-      : known[key];
+      : known[shownKey];
 
   const step = (delta) => {
     setPlaying(false);
     setIndex((i) => (i + delta + frames.length) % frames.length);
   };
-
-  const onPictureClick = (event) => {
-    if (!flagging || view === "compare") return;
-    const box = event.currentTarget.getBoundingClientRect();
-    const x = (event.clientX - box.left) / box.width;
-    const y = (event.clientY - box.top) / box.height;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return;
-    markAt(frame, unprojectFromImage(x, y, center.ra, center.dec, sizeDeg));
+  const goTo = (i) => {
+    setPlaying(false);
+    setIndex(i);
   };
-  const markAt = (f, point) => setMarks((m) => addMark(m, makeMark(f, point)));
 
-  const dateText = frame.time_start ? shortDate.format(new Date(frame.time_start)) : t("player.dateUnknown");
+  const onPictureClick = (p) => {
+    if (!flagging || view === "compare") return;
+    markAt(frame, unprojectFromImage(p.x, p.y, center.ra, center.dec, sizeDeg));
+  };
+
+  const dateText = (f) => (f.time_start ? shortDate.format(new Date(f.time_start)) : t("player.dateUnknown"));
   const altText =
     view === "changes"
-      ? t("player.altChanges", { band: frame.detector ?? "?", date: dateText })
+      ? t("player.altChanges", { band: frame.detector ?? "?", date: dateText(frame) })
       : renderer.key === "color"
-        ? t("player.altColor", { date: dateText })
-        : t("player.altGrey", { band: frame.detector ?? "?", date: dateText });
+        ? t("player.altColor", { date: dateText(shownFrame) })
+        : t("player.altGrey", { band: shownFrame.detector ?? "?", date: dateText(shownFrame) });
+
+  // Motion drawn on the picture: the followed object's path across the patch (fixed views) or its
+  // heading (follow view), and known asteroids' tracks through the sequence.
+  const motion = (() => {
+    if (!showMotion || view === "changes") return { arrows: [], tracks: [] };
+    const arrows = [];
+    const tracks = [];
+    const i = view === "compare" && showingOther ? cmpIndex : index;
+    if (markerFor && targetFor) {
+      if (alignable) {
+        const pts = frames.map((f) => {
+          const p = targetFor(f);
+          return p ? projectToImage(p.ra, p.dec, shownCenter.ra, shownCenter.dec, shownCenter.size ?? sizeDeg) : null;
+        });
+        tracks.push({ id: "target", cls: "track-target", points: pts.filter(Boolean), here: pts[i] });
+        const next = pts[i + 1];
+        if (pts[i] && next && Math.hypot(next.x - pts[i].x, next.y - pts[i].y) > 0.004) {
+          arrows.push({ id: "target-next", cls: "arrow-target", x1: pts[i].x, y1: pts[i].y, x2: next.x, y2: next.y });
+        }
+      } else if (shownMarker && frames[i + 1]) {
+        const a = headingArrow(targetFor(frames[i]), targetFor(frames[i + 1]), shownMarker.x, shownMarker.y);
+        if (a) arrows.push({ id: "target-heading", cls: "arrow-target", ...a });
+      }
+    }
+    if (alignable && showKnown) {
+      for (const m of movers) {
+        if (m.points.length < 2) continue;
+        const pts = m.points
+          .map((p) => projectToImage(p.ra, p.dec, shownCenter.ra, shownCenter.dec, shownCenter.size ?? sizeDeg))
+          .filter(Boolean);
+        tracks.push({ id: m.name, cls: `track-known${m.likely_visible ? " is-bright" : ""}${highlight === m.name ? " is-highlight" : ""}`, points: pts });
+      }
+    }
+    return { arrows, tracks };
+  })();
+
+  // The readout under the picture: how far this frame was nudged to line up (grey pictures
+  // report it in a header of the picture itself, so it costs nothing extra).
+  const alignNote = (() => {
+    if (!aligned || view === "changes" || renderer.key === "color" || !loadedNow) return null;
+    if (scale.settings?.ref === frame.access_url) return t("align.isReference");
+    const raw = frameCache.get(currentUrl)?.headers?.shift;
+    if (!raw) return null;
+    const [dx, dy, applied] = raw.split(",").map(Number);
+    const px = Math.hypot(dx, dy);
+    if (!applied) return px === 0 ? t("align.couldnt") : t("align.already");
+    return t("align.nudged", { px: px.toFixed(2), arcsec: (px * 6.15).toFixed(1) });
+  })();
 
   // For "Download animation": the frames of the current view, with the ring and marks drawn in.
   const exportFrames = () => {
@@ -480,6 +661,7 @@ export default function FramePlayer({
       const k = frameKey(f);
       return {
         url: list?.[i],
+        colormap: shownColormap,
         date: f.time_start ? `${stamp.format(new Date(f.time_start))} UTC` : "",
         marker: markerFor ? markerFor(f) : null,
         marks: marks
@@ -491,29 +673,41 @@ export default function FramePlayer({
   const bandName = renderer.key === "color" ? t("player.colourBands") : t("player.bandN", { band: frame.detector ?? "?" });
   const exportTitle = `${title || label || t("player.untitled")} · SPHEREx ${bandName}${view === "changes" ? ` · ${t("view.changes")}` : ""}`;
 
+  const showPicture = ready && urls && status !== "error";
+  const stillLoading = ready && urls && frameCache.statusOf(shownUrl) !== "ready" && status !== "error";
+
   return (
     <section className="frame-player" ref={rootRef}>
-      <div className="view-switch" role="radiogroup" aria-label={t("player.whatToShow")}>
-        {VIEWS.map((v) => {
-          const off = v === "changes" && !changesAvailable.ok;
-          const tooFew = v === "compare" && frames.length < 2;
-          return (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={view === v}
-              disabled={off || tooFew}
-              title={off ? t("player.changesNeedFixed") : undefined}
-              onClick={() => {
-                setPlaying(false);
-                setView(v);
-              }}
-            >
-              {t(`view.${v}`)}
-            </button>
-          );
-        })}
+      <div className="view-switch-row">
+        <div className="view-switch" role="radiogroup" aria-label={t("player.whatToShow")}>
+          {VIEWS.map((v) => {
+            const off = v === "changes" && !changesAvailable.ok;
+            const tooFew = v === "compare" && frames.length < 2;
+            return (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={view === v}
+                disabled={off || tooFew}
+                title={off ? t("player.changesNeedFixed") : t(`view.${v}.tip`)}
+                onClick={() => {
+                  setPlaying(false);
+                  setView(v);
+                }}
+              >
+                {t(`view.${v}`)}
+              </button>
+            );
+          })}
+        </div>
+        <InfoTip label={t("view.infoLabel")} align="end">
+          <strong>{t("view.picture")}</strong> — {t("view.picture.tip")}
+          <br />
+          <strong>{t("view.changes")}</strong> — {t("view.changes.tip")}
+          <br />
+          <strong>{t("view.compare")}</strong> — {t("view.compare.tip")}
+        </InfoTip>
       </div>
       {!changesAvailable.ok && <p className="muted small">{t("player.changesNeedFixed")}</p>}
 
@@ -553,28 +747,47 @@ export default function FramePlayer({
             {view === "changes" ? t("player.diffFailed") : t("player.cutoutFailed")}
           </div>
         )}
-        {ready && status !== "error" && urls && (
-          <div
-            className={`frame-image${smooth ? " is-smooth" : ""}${flagging && view !== "compare" ? " is-flagging" : ""}`}
-            onClick={onPictureClick}
-          >
-            {showUnder && <img className="frame-under" src={under} alt="" aria-hidden="true" />}
-            <img
-              key={currentUrl}
-              className={status === "loaded" ? "is-loaded" : "is-loading"}
-              src={currentUrl}
-              onLoad={() => markStatus(currentUrl, "loaded")}
-              onError={() => markStatus(currentUrl, "error")}
-              alt={altText}
-            />
-            {view === "compare" && cmpFrame && (
-              <>
-                <img
-                  className="frame-compare is-loaded"
-                  src={pictureUrls[cmpIndex]}
-                  alt={t("player.altCompare", { date: shortDate.format(new Date(cmpFrame.time_start)) })}
-                  style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+        {showPicture && (
+          <SkyCanvas
+            url={shownUrl}
+            colormap={shownColormap}
+            smooth={smooth}
+            compareUrl={view === "compare" && compareMode === "swipe" ? pictureUrls[cmpIndex] : null}
+            split={split}
+            view={zoom}
+            onView={setZoom}
+            alt={altText}
+            clickable={flagging && view !== "compare"}
+            onPictureClick={onPictureClick}
+            overlay={(z) =>
+              view !== "compare" || compareMode === "blink" ? (
+                <FrameAnnotations
+                  center={shownCenter}
+                  marker={shownMarker}
+                  known={showKnown ? frameKnown : null}
+                  changes={frameChanges}
+                  showAllSpots={showAllSpots}
+                  marks={view === "compare" ? [] : marks}
+                  currentKey={key}
+                  zoom={z}
+                  sizeDeg={sizeDeg}
+                  showMotion={showMotion}
+                  arrows={motion.arrows}
+                  tracks={motion.tracks}
+                  onSpotClick={flagging ? (spot) => markAt(frame, { ra: spot.ra, dec: spot.dec }) : undefined}
                 />
+              ) : (
+                marker && (
+                  <svg className="frame-marker" viewBox="0 0 100 100" aria-hidden="true" style={{ "--k": 1 / z }}>
+                    <circle className="ring" cx={marker.x * 100} cy={marker.y * 100} r={7 * z ** -0.8} />
+                  </svg>
+                )
+              )
+            }
+            hud={(visible) => <FrameOverlay sizeDeg={sizeDeg * visible} />}
+          >
+            {view === "compare" && compareMode === "swipe" && cmpFrame && (
+              <>
                 <span className="compare-divider" style={{ left: `${split}%` }} aria-hidden="true" />
                 <span className="compare-tag compare-left overlay-chip">{shortDate.format(new Date(cmpFrame.time_start))}</span>
                 <span className="compare-tag compare-right overlay-chip">{shortDate.format(new Date(frame.time_start))}</span>
@@ -585,82 +798,103 @@ export default function FramePlayer({
                   max={100}
                   value={split}
                   onChange={(e) => setSplit(Number(e.target.value))}
+                  onPointerDown={(e) => e.stopPropagation()}
                   aria-label={t("player.compareDivider")}
                 />
               </>
             )}
-            {status === "loaded" && view !== "compare" && (
-              <FrameAnnotations
-                center={center}
-                marker={marker}
-                known={showKnown ? frameKnown : null}
-                changes={frameChanges}
-                showAllSpots={showAllSpots}
-                marks={marks}
-                currentKey={key}
-                onSpotClick={flagging ? (spot) => markAt(frame, { ra: spot.ra, dec: spot.dec }) : undefined}
-              />
+            {view === "compare" && compareMode === "blink" && cmpFrame && (
+              <span className={`blink-tag overlay-chip${showingOther ? " is-other" : ""}`} aria-hidden="true">
+                {showingOther ? "B" : "A"} · {cmpFrame && timeFmt.format(new Date(shownFrame.time_start))}
+              </span>
             )}
-            {status === "loaded" && view === "compare" && marker && (
-              <svg className="frame-marker" viewBox="0 0 100 100" aria-hidden="true">
-                <circle className="ring" cx={marker.x * 100} cy={marker.y * 100} r="7" />
-              </svg>
-            )}
-            <FrameOverlay sizeDeg={sizeDeg} />
-            {status === undefined && (
+            {stillLoading && (
               <span className="frame-loading" aria-live="polite">
                 {t("player.loading")}
               </span>
             )}
-          </div>
+          </SkyCanvas>
         )}
       </div>
+      <p className="visually-hidden" id="viewer-help">
+        {t("viewer.help")}
+      </p>
       <p className="visually-hidden" aria-live="polite" aria-atomic="true">
         {announcement} {changeSummary}
       </p>
       {scale.status === "failed" && view === "picture" && <p className="muted small">{t("player.scaleFailed")}</p>}
-      <TimeSlider
+
+      <Timeline
         frames={frames}
         index={index}
-        onChange={(i) => {
-          setPlaying(false);
-          setIndex(i);
-        }}
+        statuses={statuses}
+        onChange={goTo}
+        extra={
+          wanted && frame.gap_pct != null
+            ? t("wl.frameGap", { pct: (frame.gap_pct >= 0 ? "+" : "") + frame.gap_pct.toFixed(1) })
+            : null
+        }
       />
-      <div className="player-controls">
-        <button type="button" className="btn btn-icon" onClick={() => step(-1)} disabled={frames.length < 2} aria-label={t("player.prev")} title={t("player.prevKey")}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
-        </button>
-        <button
-          type="button"
-          className="btn btn-primary btn-play"
-          onClick={() => setPlaying((p) => !p)}
-          disabled={frames.length < 2 || !ready || view === "compare"}
-          title={t("player.playKey")}
-        >
-          {playing ? (
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
-          ) : (
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" /></svg>
-          )}
-          {playing ? t("player.pause") : t("player.play")}
-        </button>
-        <button type="button" className="btn btn-icon" onClick={() => step(1)} disabled={frames.length < 2} aria-label={t("player.next")} title={t("player.nextKey")}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-        </button>
-        <div className="speed" role="radiogroup" aria-label={t("player.speed")}>
-          {SPEEDS.map(([ms, name]) => (
-            <button key={ms} type="button" role="radio" aria-checked={intervalMs === ms} onClick={() => setIntervalMs(ms)}>
-              {t(`player.speed.${name}`)}
-            </button>
-          ))}
+      {view !== "compare" ? (
+        <div className="player-controls">
+          <button type="button" className="btn btn-icon" onClick={() => step(-1)} disabled={frames.length < 2} aria-label={t("player.prev")} title={t("player.prevKey")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-play"
+            onClick={() => setPlaying((p) => !p)}
+            disabled={frames.length < 2 || !ready}
+            title={t("player.playKey")}
+          >
+            {playing ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" /></svg>
+            )}
+            {playing ? t("player.pause") : t("player.play")}
+          </button>
+          <button type="button" className="btn btn-icon" onClick={() => step(1)} disabled={frames.length < 2} aria-label={t("player.next")} title={t("player.nextKey")}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+          <div className="speed" role="radiogroup" aria-label={t("player.speed")}>
+            {SPEEDS.map(([ms, name]) => (
+              <button key={ms} type="button" role="radio" aria-checked={intervalMs === ms} onClick={() => setIntervalMs(ms)}>
+                {t(`player.speed.${name}`)}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-      <p className="muted small keyboard-hint">{t("player.keyboardHint")}</p>
+      ) : (
+        <div className="compare-controls">
+          <div className="speed compare-mode" role="radiogroup" aria-label={t("compare.how")}>
+            {["blink", "swipe"].map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={compareMode === m} onClick={() => setCompareMode(m)}>
+                {t(`compare.${m}`)}
+              </button>
+            ))}
+          </div>
+          {compareMode === "blink" && (
+            <>
+              <button type="button" className="btn btn-primary btn-small" onClick={() => setBlinking((b) => !b)} title={t("compare.blinkKey")}>
+                {blinking ? t("compare.pauseBlink") : t("compare.startBlink")}
+              </button>
+              <div className="speed" role="radiogroup" aria-label={t("compare.blinkSpeed")}>
+                {BLINK_SPEEDS.map(([ms, name]) => (
+                  <button key={ms} type="button" role="radio" aria-checked={blinkMs === ms} onClick={() => setBlinkMs(ms)}>
+                    {t(`player.speed.${name}`)}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      <p className="muted small keyboard-hint">{t(view === "compare" ? "player.keyboardHintCompare" : "player.keyboardHint")}</p>
 
       {view === "compare" && (
         <label className="field compare-pick">
-          <span className="field-label">{t("player.compareWith")}</span>
+          <span className="field-label">{compareMode === "blink" ? t("compare.blinkWith") : t("player.compareWith")}</span>
           <select value={cmpIndex} onChange={(e) => setCompareIndex(Number(e.target.value))}>
             {frames.map((f, i) => (
               <option key={frameKey(f)} value={i}>
@@ -669,11 +903,24 @@ export default function FramePlayer({
               </option>
             ))}
           </select>
-          <span className="muted small">{t("player.compareHint")}</span>
+          <span className="muted small">{compareMode === "blink" ? t("compare.blinkHint") : t("player.compareHint")}</span>
         </label>
       )}
 
       <div className="view-options">
+        {greyPicture && (
+          <div className="option-group">
+            <div className="speed" role="radiogroup" aria-label={t("cmap.label")}>
+              {COLORMAPS.map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={colormap === m} onClick={() => setColormap(m)}>
+                  <span className="cmap-swatch" style={{ background: colormapGradient(m) }} aria-hidden="true" />
+                  {t(`cmap.${m}`)}
+                </button>
+              ))}
+            </div>
+            <InfoTip label={t("cmap.infoLabel")}>{t("cmap.info")}</InfoTip>
+          </div>
+        )}
         <div className="speed" role="radiogroup" aria-label={t("player.pixels")}>
           <button type="button" role="radio" aria-checked={!smooth} onClick={() => setSmooth(false)}>
             {t("player.sharp")}
@@ -682,12 +929,28 @@ export default function FramePlayer({
             {t("player.smoothed")}
           </button>
         </div>
+        {alignable && view !== "changes" && (
+          <span className="option-group">
+            <label className="check">
+              <input type="checkbox" checked={align} onChange={(e) => setAlign(e.target.checked)} />
+              <span>{t("align.label")}</span>
+            </label>
+            <InfoTip label={t("align.infoLabel")}>{t("align.info")}</InfoTip>
+          </span>
+        )}
         <label className="check">
           <input type="checkbox" checked={showKnown} onChange={(e) => setShowKnown(e.target.checked)} />
           <span>{t("player.labelKnown")}</span>
         </label>
+        {(markerFor || alignable) && (
+          <label className="check">
+            <input type="checkbox" checked={showMotion} onChange={(e) => setShowMotion(e.target.checked)} />
+            <span>{t("motion.label")}</span>
+          </label>
+        )}
         {smooth && <span className="muted small">{t("player.smoothNote")}</span>}
       </div>
+      {alignNote && <p className="muted small align-note">{alignNote}</p>}
 
       <ShareBar
         exportFrames={exportFrames}
@@ -718,7 +981,18 @@ export default function FramePlayer({
         />
       )}
 
-      <SpectralReadout kind={renderer.key} band={frame.detector} info={infos[index]} />
+      <SpectralReadout kind={renderer.key} band={frame.detector} info={infos[index]} wanted={wanted} frame={frame} />
+      {alignable && showKnown && view !== "changes" && (
+        <MoversPanel
+          scan={scan}
+          movers={movers}
+          frames={frames}
+          highlight={highlight}
+          onHighlight={setHighlight}
+          onGoTo={goTo}
+          onSwitchToChanges={changesAvailable.ok ? () => setView("changes") : undefined}
+        />
+      )}
       {showKnown && <KnownObjectsPanel known={frameKnown} />}
 
       {flagContext && (
@@ -732,10 +1006,7 @@ export default function FramePlayer({
           onMarks={setMarks}
           frames={frames}
           currentKey={key}
-          onGoTo={(i) => {
-            setPlaying(false);
-            setIndex(i);
-          }}
+          onGoTo={goTo}
           onNext={() => step(1)}
           onMarkTarget={
             flagContext.mode === "object" && targetFor ? () => markAt(frame, targetFor(frame)) : undefined
@@ -757,10 +1028,7 @@ export default function FramePlayer({
         band={frame.detector}
         subject={subject}
         defaultOpen={lightCurveOpen}
-        onSelect={(i) => {
-          setPlaying(false);
-          setIndex(i);
-        }}
+        onSelect={goTo}
       />
       {spectrum && <Spectrum {...spectrum} anchorMjd={frame.mjd_start} />}
       {details && details(frame, index)}
